@@ -1,0 +1,49 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Evidence ledger head, version 1",
+ "description": "The file head.json. Names the last entry of the ledger, signed with the evidence key for the purpose factory-ledger-head.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "content",
+  "signature"
+ ],
+ "properties": {
+  "content": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "format",
+    "ledger",
+    "seq",
+    "hash"
+   ],
+   "properties": {
+    "format": {
+     "const": "factory-ledger-head/1"
+    },
+    "ledger": {
+     "type": "string",
+     "pattern": "^[0-9a-f]{32}$"
+    },
+    "seq": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "hash": {
+     "$ref": "#/$defs/sha256"
+    }
+   }
+  },
+  "signature": {
+   "type": "string",
+   "description": "Made by ssh-keygen over the canonical JSON of `content`."
+  }
+ },
+ "$defs": {
+  "sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  }
+ }
+}

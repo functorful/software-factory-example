@@ -120,3 +120,151 @@ End with a plan for step 2.1 that a fresh session can follow from this repo alon
 - Decide on the language of the factory's own code together with Part 1. The guide does not ask for it, and the first component needs it (F37).
 - Before the first session, check that the agent can push and open a pull request with the sign-in it will use.
 - If the agent that helps you comes from the vendor of a tool you compare, ask for a second reader before you choose.
+
+## Session 2, 2026-12-31: step 2.1, evidence ledger and run manifests
+
+**Step:** 2.1 only, on the branch `step-2.1`.
+
+**Agent:** Claude Code 2.1.358, desktop app **[ours]**
+**Model:** Claude Opus 5.6 **[ours]**
+**Effort:** High, as the operator said. The agent itself sees only a number, 8 **[ours]**
+**Elapsed time:** about 32 minutes, from 17:45 to 18:17 CET. Three reviews were answered later, until about 22:20
+**Model cost:** unknown
+
+### The prompt, word for word
+
+It was given twice with the same words, see "What happened".
+
+````text
+We're building an L1 software factory in this repository from a public blueprint. BLUEPRINT.md says which one and pins the commit. Part 1, the decisions, is done. In this session, do only step 2.1: the evidence ledger and run manifests.
+
+Start from an up-to-date `main`, on a new branch called `step-2.1`.
+
+Read first, in this order:
+1. decisions/, all records
+2. plans/2.1-evidence-ledger.md, the plan for this step
+3. BLUEPRINT-FEEDBACK.md and the last entry of BUILD-LOG.md
+
+I agree with the choices in section 3 of the plan, including Python without packages. Record the language as decision 0007.
+
+What I want from the factory:
+- It does the whole life cycle by itself, from spec to deployment and monitoring. Propose manual work only as a last resort, and say when it ends.
+- The factory and its first product are open source, so records may be public. Secrets and credentials may not be visible anywhere, and there must be no way to steal the secrets of a pipeline.
+- Prefer free tools when they are good enough.
+- Ask for my criteria before you recommend something, if you don't know them.
+
+Rules for the whole build:
+- Use only the blueprint/ folder of the blueprint. Don't open prototypes/ or factory-prototypes/. If you're stuck without them, stop and tell me what is missing.
+- Stay on the pinned commit.
+- Do one step at a time, show me the evidence for its "Done when" check, then stop and wait for me.
+- Keep BLUEPRINT-FEEDBACK.md. Add every gap, contradiction, unclear instruction and assumption, with the chapter and what you did about it.
+- Never create or use real factory keys or provider keys. Use throwaway test keys.
+- Run attack tests only against this factory's own test data and test cells, never against anything else.
+- Ask me before spending money on models or creating accounts or repositories.
+- Commit on that branch as you finish each task. Don't push or open a pull request until I say so.
+- Don't change the blueprint repository.
+
+Keep BUILD-LOG.md, with one entry per session. It is the source for a public how-to, which you don't write. An entry has:
+- the step, and this prompt word for word
+- the agent, model and effort used, elapsed time, and model cost if known (say "unknown", don't guess)
+- what I decided or confirmed, and what only a person could do
+- each correction I made, what caused it, and the instruction that would have prevented it
+- what the "Done when" check showed, including failed attempts
+- what the next person should do differently
+Write entries as things happen, and never tidy away failures. Mark what is specific to our tools. Keep secrets, account names, personal details and private product details out of both logs.
+
+Follow the plan's order of work, tests first. End with the evidence in section 8 of the plan. Then write a plan for step 2.2 that a fresh session can follow from this repository alone, and draft its prompt in NEXT-PROMPT.md. I'll edit it before I use it.
+````
+
+### What happened
+
+- The session was started in a mode that only allows planning. The agent read the records there and started to prepare a second plan, although the plan for this step existed. The operator stopped it and gave the same prompt again with that mode off. **[ours]**
+- Slip: the script that was stopped also asked for the names of the top-level folders in the full copy of the blueprint next to this repository, off-limits folders included. No result came back. After that the agent used only a fresh sparse checkout, made with the commands in BLUEPRINT.md. Its tree hash matches.
+- Checked the hash rule against the blueprint's own examples: the spec and plan examples hash to exactly the values that the task example quotes. The plan example became our test value.
+- Tests first for each part: each test file failed before its code existed.
+- One wrong expectation in a test of signing: given a public key, `ssh-keygen` finds the private one next to it and signs with that. Harmless, so the test was changed, not the code. **[ours]**
+- Found on re-reading the ledger code: it wrote the line first and signed the head after that. A key that cannot sign would have left a stray line. Now it signs first, and a test covers it.
+- Killed the program before, halfway through and after every write, flush and rename. No entry that was reported as written got lost. **A killed program is not a power cut:** the operating system still writes what it holds. That part rests on the flush call and was not tested.
+- Failed attempt: the first try to hide changes from git ran nothing, because the shell does not split a variable into words. Repeated as a bash script. **[ours]**
+- That second try found five more ways to hide a change from git, all missing from the plan (F38). The check now compares the files with the commit itself.
+- A test compares each schema with the code: every field damaged in ten or more ways, and both must give the same answer.
+- The line count showed five cases without a test (deep nesting that is closed, a copy without a lock file, a shortened commit hash, a broken git index, no repository at all). Tests were added. None of them found a fault.
+- Broke the code on purpose in scratch copies, 64 times, one spot each. 61 were noticed. Two of the other three were checks that `ssh-keygen` makes too, so they were removed. The third was the file lock, whose test had been left out for speed. On its own that test does notice.
+- Failed attempt: the first try to remove the lock changed nothing, because this machine has another `sed` than expected, and the test passed. It was repeated after making sure that the change was there. **[ours]**
+- Showed the evidence at the real commit `eb15061`: the demonstration of section 8 and all 31 cases.
+- For the plan of 2.2: read chapters 3 and 6 in full, parts of 1, 2, 7, 8, 10 and 11, the evidence page, and the runtime's own help and networking page for 1.8.0. No cell and no container service was started. Compared all 17 quotes in the plan with the pinned blueprint by script: all match.
+- Found on re-reading that plan: two tasks opened a cell without the firewall rule, which another line forbids. Now a switch in the test code allows it. Nobody but the agent that wrote the plan has read it yet.
+- Failed attempt: opening the pull request, for the same reason as in session 1. The branch was pushed without trouble. The host's command-line tool gets its token from a password manager that needs a prompt, and the agent's shell has none. The app does not let the agent type into the operator's terminal in this mode either. So the operator has to run that one command. **[ours]**
+- The operator ran it, picked the token by hand, and the pull request opened. GitHub had refused the token in session 1.
+- A review was posted on the pull request, with six findings. All six were right, and the agent repeated the first four before it changed anything:
+  1. **A real hole.** Someone without the key could put back only an older head. The next write then set the signed entries after it aside, as if a crash had left them, and signed that with the real key. The ledger was accepted without a word. Now more than one line after the head is refused, and every entry about lines set aside gives a notice. One line looks the same as a crash, so it is still set aside, but with the notice.
+  2. A refusal that the ledger could not record gave the wrong reason, and left no entry. Fixed for a bad run label and for a file named with only spaces.
+  3. The command line showed a Python error for files it cannot read. Now it says `refused: cannot-read`.
+  4. A failed creation left a half-made folder behind. Now it signs first and cleans up.
+  5. No checks run on the host. Not changed: workflows are off here by decision 0003, so this is the operator's choice. The code now does stop with a clear message on a Python older than 3.12.
+  6. Field names were repeated as text. They now stand once, in `control_plane/evidence/names.py`, and the tests use the same ones.
+- Why the agent missed the first one: its tests put back the ledger and the head together, or added lines without the key. No test put back the head alone.
+- After the fixes: 136 tests passed, and 32 of 32 cases.
+- Failed attempt: the first commit of these fixes. The program that signs commits refused twice and needed the operator, and the agent at first reported the commit as done, because the last command in the line had succeeded. It saw the mistake in the history right after. **[ours]**
+- A second review came from the host's own review program, with two findings and two smaller points. All four hold:
+  1. A writer that had the ledger open looked only at the last entry, as the plan said, so it signed on after a change to an older one. The change was found later, by the verifier or at the next opening. Now the writer remembers a hash of the whole file and the last head. If either differs, it reads everything again, and its own last entry must still be there. So it also refuses an old copy that is put back while it runs.
+  2. A ledger could be made with a public key of another pair. While repeating this, the agent found a worse case: opening a good ledger with a wrong private key and writing once would have signed a head that nobody can check. Now each new head is checked with the public key before anything is written.
+  3. Not changed: a time such as February 31 is accepted. Only someone with the key could write it.
+  4. Not changed: one git command runs twice for each run. It costs a little time and nothing else.
+- Cost of these fixes: one more call of `ssh-keygen` for each entry, from about 30 to 37 ms in one rough measurement on this machine.
+- After these fixes: 143 tests passed, and 34 of 34 cases. Broke the new code on purpose in eight ways: seven were noticed. The eighth only made it slow, and has a test now.
+- Failed attempt: the first try to show that this test works ran no test at all, because the changed file had not reached the scratch copy. Repeated after making sure that it had. **[ours]**
+- After that the operator asked for the two smaller points as well. A time must now exist: February 31, hour 24 and second 60 are refused, by the code and by the schemas. Many schema tools do not check `format` unless they are told to, so the code stays the real check. The git command now runs once. 147 tests passed, and 34 of 34 cases.
+- A third review, at `a93713a`, repeated the earlier findings and found them fixed. It called the work ready to merge, with two small things left. Both were right:
+  1. A run took its own private key. With another key than the ledger's, it returned and recorded a manifest that the ledger's public key refuses. The plan says one key per machine signs both, so a run no longer takes a key: the ledger signs, and checks each signature before anything is written.
+  2. The text of the pull request still gave the evidence of an old commit and left out one known limit. The agent wrote a new text. The operator has to put it in place, for the same reason as when opening the pull request. **[ours]**
+- Why the agent missed the first one: it fixed the same mistake for the ledger's head and did not look for other places that sign.
+- The reviewer also ran the tests on Python 3.14.11: all passed. 3.12 and 3.13 are allowed but were not tried.
+- Repeated the demonstration of section 8 at `e1b3f93`, with a new throwaway key: the same four results as in the table below. 148 tests passed, and 34 of 34 cases.
+
+### Decided or confirmed by the operator
+
+- **Language:** Python without packages, recorded as 0007. **All other choices** in section 3 of the 2.1 plan, in the same sentence.
+- **Commits:** one for each finished task on the branch. No push and no pull request without a word from the operator.
+- **The evidence:** the operator ran the attack command themself, on the same machine: 31 of 31. After that they asked for the push and the pull request.
+- **For 2.2:** all choices in section 3 of its plan, including a system service, installed once, that loads the firewall rule after each restart. The two downloads are allowed. For the password and the restart, the agent says when it needs them and waits for a moment that suits the operator.
+
+### What only a person could do
+
+- Agree to the choices, and switch the session out of the planning mode.
+- Open the pull request, because the sign-in asks a person. **[ours]**
+- Still to come: review the code of 2.1. The guide asks for it for every component until the factory builds itself (F3).
+- Still to come in 2.2: type the administrator password once, and restart the machine once.
+
+### Corrections by the operator
+
+| Correction | Cause | Instruction that would have prevented it |
+| --- | --- | --- |
+| Stopped the agent and gave the same prompt again, with the planning mode off. No reason was given | The session started in a mode that forbids changes, and the agent followed it although the prompt asked for work and a plan existed | None in the prompt. Before starting: "start in a mode that lets the agent work". Now in NEXT-PROMPT.md **[ours]** |
+
+### "Done when" check
+
+"A changed entry is noticed. A record from uncommitted code is refused".
+
+| What was tried, at commit `eb15061` with a throwaway key | Result |
+| --- | --- |
+| A ledger, before and after one changed character | Accepted, then refused: `hash-mismatch at entry 0` |
+| A run from the clean commit | Signed, and accepted by the verifier |
+| The same after one space was added to a control plane file | The signer refuses: `uncommitted-change`. The ledger records it, and there is no manifest |
+| A manifest that says dirty, signed with the right key | The verifier refuses: `tree-not-clean` |
+| The 28 cases of the plan, and three more | 31 of 31 as they must, each for the reason named |
+| Old copy put back, or everything rewritten with the key | **Accepted** when nothing else is known. Noticed only against a head recorded elsewhere, which starts in 2.4 |
+| Lines the tests do not reach | 13 of 945 when it was last counted, two small checks were removed after that. Nine run only in programs that the tests start. One is the flush on Linux. Three guard against a file that changes during the check |
+
+**Passed.** Not shown: a real power cut, any other computer than this one, and any system other than macOS.
+
+### What the next person should do differently
+
+- Start the session in a mode that lets the agent work. **[ours]**
+- Do not trust `git status` as the answer to "is this code committed". Compare the files with the commit.
+- Ask which code must be committed: the script that calls the factory counts too.
+- After the tests pass, break the code on purpose, one spot at a time. It takes minutes and says more than a count of lines.
+- Make sure that a trick or a breakage really happened before you trust the result. Twice in this session a command did nothing, and the result looked fine.
+- For every pair of files that belong together, put back an older copy of each one alone, and then let the factory write.
+- After fixing a mistake, look for every other place that does the same thing.
+- Read the evidence page of the blueprint too, not only the chapters that the guide names (F44).
