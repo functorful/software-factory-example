@@ -1,0 +1,83 @@
+{
+ "schema": "plan/1",
+ "spec": {
+  "id": "short-slugs",
+  "sha256": "5d697ebdb116aa219079cf49b2002080462ab7bf8582829c4ba376f02203834c"
+ },
+ "version": 1,
+ "base": "b134f94000000000000000000000000000000000",
+ "tasks": [
+  {
+   "id": "slug-signature",
+   "type": "interface",
+   "component": "text",
+   "allowed": [
+    "blog/text.py"
+   ],
+   "clauses": [],
+   "needs": [],
+   "size": "XS",
+   "note": "Add the optional max_length argument. Raise NotImplementedError when it is given."
+  },
+  {
+   "id": "slug-tests",
+   "type": "test-writer",
+   "component": "text",
+   "allowed": [
+    "tests/test_slug_length.py"
+   ],
+   "clauses": [
+    "TEXT-4",
+    "TEXT-5",
+    "TEXT-6"
+   ],
+   "needs": [
+    "slug-signature"
+   ],
+   "size": "S",
+   "read_first": [
+    "blog/text.py",
+    "tests/test_text.py"
+   ],
+   "note": "One test per example, plus a property test for TEXT-4."
+  },
+  {
+   "id": "slug-build",
+   "type": "feature",
+   "component": "text",
+   "allowed": [
+    "blog/text.py"
+   ],
+   "clauses": [
+    "TEXT-4",
+    "TEXT-5",
+    "TEXT-6"
+   ],
+   "needs": [
+    "slug-tests"
+   ],
+   "tests_from": "slug-tests",
+   "size": "S",
+   "read_first": [
+    "blog/text.py",
+    "tests/test_slug_length.py"
+   ],
+   "note": "Calls without max_length keep today's result."
+  },
+  {
+   "id": "slug-guide",
+   "type": "docs",
+   "component": "guide",
+   "allowed": [
+    "docs/guide.md"
+   ],
+   "clauses": [],
+   "needs": [
+    "slug-build"
+   ],
+   "size": "XS",
+   "note": "Describe the argument."
+  }
+ ],
+ "later": []
+}
