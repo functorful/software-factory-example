@@ -90,6 +90,7 @@ file_name = _simple(lambda value: isinstance(value, str) and value != "")
 count = _simple(
     lambda value: isinstance(value, int) and not isinstance(value, bool) and value >= 0
 )
+flag = _simple(lambda value: isinstance(value, bool))
 any_object = _simple(lambda value: isinstance(value, dict))
 sha256 = matching(r"[0-9a-f]{64}")
 _time_form = matching(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z")

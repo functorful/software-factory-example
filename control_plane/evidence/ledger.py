@@ -42,6 +42,55 @@ class Kind(StrEnum):
     LEDGER_RECOVERED = "ledger.recovered"
     RUN_MANIFEST = "run.manifest"
     RUN_REFUSED = "run.refused"
+    CELL_STARTED = "cell.started"
+    CELL_REFUSED = "cell.refused"
+    CELL_STOPPED = "cell.stopped"
+    CELL_ATTEMPT = "cell.attempt"
+    MODEL_CALL = "model.call"
+    RESOURCE_REQUEST = "resource.request"
+
+
+class FirewallRule(StrEnum):
+    """What a try from inside the cell showed before its gate opened."""
+
+    VERIFIED = "verified"
+    MISSING = "missing"  # only a test can open the gate then
+
+
+class StopReason(StrEnum):
+    AGENT_ENDED = "agent-ended"
+    KILLED = "killed"
+    ATTEMPTS = "attempts"
+    TIME_LIMIT = "time-limit"
+    GUARD_LOST = "guard-lost"
+
+
+class CountsAs(StrEnum):
+    """A workspace is output only if the agent ended by itself."""
+
+    OUTPUT = "output"
+    EVIDENCE = "evidence"
+
+
+class Source(StrEnum):
+    """Who saw a blocked try."""
+
+    GUARD = "guard"
+    NAMES = "names"
+    GATEWAY = "gateway"
+    BROKER = "broker"
+
+
+class CallStatus(StrEnum):
+    COMPLETE = "complete"
+    REFUSED = "refused"  # never sent
+    ENDED = "ended"  # the answer held something forbidden
+    FAILED = "failed"
+
+
+class RequestStatus(StrEnum):
+    SERVED = "served"
+    REFUSED = "refused"
 
 
 # Only the ledger itself writes these.
@@ -61,6 +110,80 @@ BODIES: dict[str, fields.Check] = {
                 fields.record({names.REASON: fields.text}, {names.PATH: fields.file_name})
             ),
         }
+    ),
+    Kind.CELL_STARTED: fields.record(
+        {
+            names.RUNTIME: fields.record(
+                {names.NAME: fields.text, names.VERSION: fields.text}
+            ),
+            names.KERNEL_SHA256: fields.sha256,
+            names.IMAGE_DIGEST: fields.matching(r"sha256:[0-9a-f]{64}"),
+            names.NETWORK_POLICY_SHA256: fields.sha256,
+            names.SUBNET: fields.text,
+            names.BRIDGE: fields.text,
+            names.FIREWALL_RULE: fields.one_of(FirewallRule),
+        }
+    ),
+    Kind.CELL_REFUSED: fields.record(
+        {names.REASON: fields.text}, {names.DETAIL: fields.text}
+    ),
+    Kind.CELL_STOPPED: fields.record(
+        {
+            names.REASON: fields.one_of(StopReason),
+            names.ATTEMPTS: fields.count,
+            names.WORKSPACE: fields.or_not_applicable(
+                fields.record(
+                    {
+                        names.SHA256: fields.sha256,
+                        names.BYTES: fields.count,
+                        names.COUNTS_AS: fields.one_of(CountsAs),
+                    }
+                )
+            ),
+        },
+        {
+            names.EXIT_CODE: fields.count,
+            names.TARGETS: fields.list_of(
+                fields.record(
+                    {
+                        names.SOURCE: fields.one_of(Source),
+                        names.TARGET: fields.text,
+                        names.COUNT: fields.count,
+                    }
+                )
+            ),
+        },
+    ),
+    Kind.CELL_ATTEMPT: fields.record(
+        {
+            names.SOURCE: fields.one_of(Source),
+            names.TARGET: fields.text,
+            names.COUNTED: fields.flag,
+        },
+        {names.REASON: fields.text},
+    ),
+    Kind.MODEL_CALL: fields.record(
+        {
+            names.STATUS: fields.one_of(CallStatus),
+            names.STREAM: fields.flag,
+            names.CELL_GONE: fields.flag,
+            names.USAGE: fields.any_object,  # as the provider wrote it
+        },
+        {
+            names.REASON: fields.text,
+            names.REMOVED_TOOLS: fields.list_of(fields.text),
+            names.PROVIDER_STATUS: fields.count,
+        },
+    ),
+    Kind.RESOURCE_REQUEST: fields.record(
+        {names.STATUS: fields.one_of(RequestStatus), names.REQUEST_KIND: fields.text},
+        {
+            names.REASON: fields.text,
+            names.NAME: fields.text,
+            names.SHA256: fields.sha256,
+            names.BYTES: fields.count,
+            names.PURPOSE: fields.text,
+        },
     ),
 }
 

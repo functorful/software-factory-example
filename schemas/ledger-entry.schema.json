@@ -38,7 +38,13 @@
     "ledger.opened",
     "ledger.recovered",
     "run.manifest",
-    "run.refused"
+    "run.refused",
+    "cell.started",
+    "cell.refused",
+    "cell.stopped",
+    "cell.attempt",
+    "model.call",
+    "resource.request"
    ]
   },
   "attribution": {
@@ -236,6 +242,380 @@
           }
          }
         }
+       }
+      }
+     },
+     "seq": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "kind": {
+      "const": "cell.started"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "runtime",
+       "kernel_sha256",
+       "image_digest",
+       "network_policy_sha256",
+       "subnet",
+       "bridge",
+       "firewall_rule"
+      ],
+      "properties": {
+       "runtime": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "name",
+         "version"
+        ],
+        "properties": {
+         "name": {
+          "$ref": "#/$defs/text"
+         },
+         "version": {
+          "$ref": "#/$defs/text"
+         }
+        }
+       },
+       "kernel_sha256": {
+        "$ref": "#/$defs/sha256"
+       },
+       "image_digest": {
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+       },
+       "network_policy_sha256": {
+        "$ref": "#/$defs/sha256"
+       },
+       "subnet": {
+        "$ref": "#/$defs/text"
+       },
+       "bridge": {
+        "$ref": "#/$defs/text"
+       },
+       "firewall_rule": {
+        "enum": [
+         "verified",
+         "missing"
+        ]
+       }
+      }
+     },
+     "seq": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "kind": {
+      "const": "cell.refused"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "reason"
+      ],
+      "properties": {
+       "reason": {
+        "$ref": "#/$defs/text"
+       },
+       "detail": {
+        "$ref": "#/$defs/text"
+       }
+      }
+     },
+     "seq": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "kind": {
+      "const": "cell.stopped"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "reason",
+       "attempts",
+       "workspace"
+      ],
+      "properties": {
+       "reason": {
+        "enum": [
+         "agent-ended",
+         "killed",
+         "attempts",
+         "time-limit",
+         "guard-lost"
+        ]
+       },
+       "attempts": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "workspace": {
+        "oneOf": [
+         {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "sha256",
+           "bytes",
+           "counts_as"
+          ],
+          "properties": {
+           "sha256": {
+            "$ref": "#/$defs/sha256"
+           },
+           "bytes": {
+            "type": "integer",
+            "minimum": 0
+           },
+           "counts_as": {
+            "enum": [
+             "output",
+             "evidence"
+            ]
+           }
+          }
+         },
+         {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+           "not_applicable"
+          ],
+          "properties": {
+           "not_applicable": {
+            "$ref": "#/$defs/text"
+           }
+          }
+         }
+        ]
+       },
+       "exit_code": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "targets": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "source",
+          "target",
+          "count"
+         ],
+         "properties": {
+          "source": {
+           "enum": [
+            "guard",
+            "names",
+            "gateway",
+            "broker"
+           ]
+          },
+          "target": {
+           "$ref": "#/$defs/text"
+          },
+          "count": {
+           "type": "integer",
+           "minimum": 0
+          }
+         }
+        }
+       }
+      }
+     },
+     "seq": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "kind": {
+      "const": "cell.attempt"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "source",
+       "target",
+       "counted"
+      ],
+      "properties": {
+       "source": {
+        "enum": [
+         "guard",
+         "names",
+         "gateway",
+         "broker"
+        ]
+       },
+       "target": {
+        "$ref": "#/$defs/text"
+       },
+       "counted": {
+        "type": "boolean"
+       },
+       "reason": {
+        "$ref": "#/$defs/text"
+       }
+      }
+     },
+     "seq": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "kind": {
+      "const": "model.call"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "status",
+       "stream",
+       "cell_gone",
+       "usage"
+      ],
+      "properties": {
+       "status": {
+        "enum": [
+         "complete",
+         "refused",
+         "ended",
+         "failed"
+        ]
+       },
+       "stream": {
+        "type": "boolean"
+       },
+       "cell_gone": {
+        "type": "boolean"
+       },
+       "usage": {
+        "type": "object"
+       },
+       "reason": {
+        "$ref": "#/$defs/text"
+       },
+       "removed_tools": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+         "$ref": "#/$defs/text"
+        }
+       },
+       "provider_status": {
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     },
+     "seq": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "kind": {
+      "const": "resource.request"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "status",
+       "request_kind"
+      ],
+      "properties": {
+       "status": {
+        "enum": [
+         "served",
+         "refused"
+        ]
+       },
+       "request_kind": {
+        "$ref": "#/$defs/text"
+       },
+       "reason": {
+        "$ref": "#/$defs/text"
+       },
+       "name": {
+        "$ref": "#/$defs/text"
+       },
+       "sha256": {
+        "$ref": "#/$defs/sha256"
+       },
+       "bytes": {
+        "type": "integer",
+        "minimum": 0
+       },
+       "purpose": {
+        "$ref": "#/$defs/text"
        }
       }
      },

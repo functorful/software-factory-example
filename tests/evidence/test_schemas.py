@@ -18,6 +18,7 @@ from control_plane.evidence.ledger import (
 from control_plane.evidence.manifest import RunKind, start_run
 from control_plane.evidence.signing import CONTENT
 from control_plane.evidence.worktree import inspect
+from tests.cells.samples import CELL_BODIES
 from tests.evidence.json_schema import is_valid
 from tests.evidence.ledger_support import LedgerTest
 from tests.evidence.record_run import CONDITIONS, RESULTS_SHA256, RUN
@@ -79,6 +80,8 @@ class SchemaTest(LedgerTest):
             {names.RUN_ID: RUN, names.REASONS: [{names.REASON: "a"}]},
             attribution,
         )
+        for kind, body in CELL_BODIES.items():
+            self.ledger.append(kind, body)
 
     def test_real_entries(self):
         entries = self.entries()
