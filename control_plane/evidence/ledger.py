@@ -364,7 +364,7 @@ class Ledger:
     ) -> "Ledger":
         """Makes a new ledger. The folder appears complete or not at all."""
         folder = folder.resolve()
-        _refuse_repository(folder)
+        refuse_repository(folder)
         if folder.exists():
             raise Refusal(Reason.LEDGER_EXISTS, "something is at the given path")
         ledger = cls(folder, private_key, public_key, clock, disk)
@@ -405,7 +405,7 @@ class Ledger:
         entry says so. Any other damage is an error, and is never repaired.
         """
         folder = folder.resolve()
-        _refuse_repository(folder)
+        refuse_repository(folder)
         ledger = cls(folder, private_key, public_key, clock, disk)
         read_head(folder, public_key)
         for path in (folder, folder / LEDGER_FILE, folder / HEAD_FILE):
@@ -638,11 +638,12 @@ def _check_link(entry: Any, ledger: str, number: int, previous_hash: str) -> Non
     _check_content(entry)
 
 
-def _refuse_repository(folder: Path) -> None:
+def refuse_repository(folder: Path) -> None:
+    """For what must never be published by accident."""
     for place in (folder, *folder.parents):
         if (place / ".git").exists():
             raise Refusal(
-                Reason.INSIDE_REPOSITORY, "a ledger never lies in a git repository"
+                Reason.INSIDE_REPOSITORY, "this never lies in a git repository"
             )
 
 
