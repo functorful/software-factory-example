@@ -195,12 +195,14 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - For the plan of 2.2: read chapters 3 and 6 in full, parts of 1, 2, 7, 8, 10 and 11, the evidence page, and the runtime's own help and networking page for 1.8.0. No cell and no container service was started. Compared all 17 quotes in the plan with the pinned blueprint by script: all match.
 - Found on re-reading that plan: two tasks opened a cell without the firewall rule, which another line forbids. Now a switch in the test code allows it. Nobody but the agent that wrote the plan has read it yet.
 - Failed attempt: opening the pull request, for the same reason as in session 1. The branch was pushed without trouble. The host's command-line tool gets its token from a password manager that needs a prompt, and the agent's shell has none. The app does not let the agent type into the operator's terminal in this mode either. So the operator has to run that one command. **[ours]**
+- The operator ran it, picked the token by hand, and the pull request opened. GitHub had refused the token in session 1.
 
 ### Decided or confirmed by the operator
 
 - **Language:** Python without packages, recorded as 0007. **All other choices** in section 3 of the 2.1 plan, in the same sentence.
 - **Commits:** one for each finished task on the branch. No push and no pull request without a word from the operator.
 - **The evidence:** the operator ran the attack command themself, on the same machine: 31 of 31. After that they asked for the push and the pull request.
+- **For 2.2:** all choices in section 3 of its plan, including a system service, installed once, that loads the firewall rule after each restart.
 
 ### What only a person could do
 

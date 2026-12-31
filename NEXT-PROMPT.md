@@ -12,13 +12,13 @@ Read first, in this order:
 2. plans/2.2-cells-gateway-broker-firewall.md, the plan for this step
 3. BLUEPRINT-FEEDBACK.md and the last entry of BUILD-LOG.md
 
-I agree with the choices in section 3 of the plan.
-[Change this if you don't. The one that matters most: a small system service that you install once loads the firewall rule at each start of the machine. Otherwise you run one command after each restart.]
+I agree with the choices in section 3 of the plan, including the small system service that I install once, so that the firewall rule survives a restart.
 
-Answers to the plan's three questions:
+Answers to the plan's other two questions, so don't ask them again:
 - Starting the container services, and downloading the kernel and one base image: [yes / no]
-- The firewall rule: [system service, installed once / one command after each restart]
-- I can type the administrator password: [when]
+- I can run the install script with the administrator password, and restart the machine once to show that the rule survives: [when]
+
+For the log, the effort setting of this session is: [name]
 
 What I want from the factory:
 - It does the whole life cycle by itself, from spec to deployment and monitoring. Propose manual work only as a last resort, and say when it ends.
