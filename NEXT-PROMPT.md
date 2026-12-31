@@ -1,6 +1,6 @@
 # Prompt for the next session
 
-Draft. Edit it before use, above all the parts in [brackets]. Start the session in this repository, in a mode that lets the agent work and not only plan. Step 2.1 must be on `main` first.
+Draft. Edit it before use. It names the effort setting, so change that line if you start with another one. Start the session in this repository, in a mode that lets the agent work and not only plan. Step 2.1 must be on `main` first.
 
 ````text
 We're building an L1 software factory in this repository from a public blueprint. BLUEPRINT.md says which one and pins the commit. Part 1, the decisions, and step 2.1, the evidence ledger, are done. In this session, do only step 2.2: cells, model gateway, resource broker and host firewall rule.
@@ -15,10 +15,10 @@ Read first, in this order:
 I agree with the choices in section 3 of the plan, including the small system service that I install once, so that the firewall rule survives a restart.
 
 Answers to the plan's other two questions, so don't ask them again:
-- Starting the container services, and downloading the kernel and one base image: [yes / no]
-- I can run the install script with the administrator password, and restart the machine once to show that the rule survives: [when]
+- Starting the container services, and downloading the kernel and one base image: yes.
+- The administrator password and the restart: tell me when you need each one, and then wait. I'll do it at a moment that suits me. Before you ask for the restart, commit your work and write in BUILD-LOG.md where to go on, because the restart ends the session.
 
-For the log, the effort setting of this session is: [name]
+For the log, the effort setting of this session is: High.
 
 What I want from the factory:
 - It does the whole life cycle by itself, from spec to deployment and monitoring. Propose manual work only as a last resort, and say when it ends.

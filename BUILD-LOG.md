@@ -127,7 +127,7 @@ End with a plan for step 2.1 that a fresh session can follow from this repo alon
 
 **Agent:** Claude Code 2.1.358, desktop app **[ours]**
 **Model:** Claude Opus 5.6 **[ours]**
-**Effort:** the agent sees only the number 8, not the name of the setting **[ours]**
+**Effort:** High, as the operator said. The agent itself sees only a number, 8 **[ours]**
 **Elapsed time:** about 32 minutes, from 17:45 to 18:17 CET
 **Model cost:** unknown
 
@@ -202,14 +202,14 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - **Language:** Python without packages, recorded as 0007. **All other choices** in section 3 of the 2.1 plan, in the same sentence.
 - **Commits:** one for each finished task on the branch. No push and no pull request without a word from the operator.
 - **The evidence:** the operator ran the attack command themself, on the same machine: 31 of 31. After that they asked for the push and the pull request.
-- **For 2.2:** all choices in section 3 of its plan, including a system service, installed once, that loads the firewall rule after each restart.
+- **For 2.2:** all choices in section 3 of its plan, including a system service, installed once, that loads the firewall rule after each restart. The two downloads are allowed. For the password and the restart, the agent says when it needs them and waits for a moment that suits the operator.
 
 ### What only a person could do
 
 - Agree to the choices, and switch the session out of the planning mode.
 - Open the pull request, because the sign-in asks a person. **[ours]**
 - Still to come: review the code of 2.1. The guide asks for it for every component until the factory builds itself (F3).
-- Still to come in 2.2: allow two downloads, choose how the firewall rule survives a restart, and type the administrator password once.
+- Still to come in 2.2: type the administrator password once, and restart the machine once.
 
 ### Corrections by the operator
 
