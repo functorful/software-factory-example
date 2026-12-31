@@ -1,0 +1,263 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "Evidence ledger entry, version 1",
+ "description": "One line of ledger.jsonl, written as canonical JSON. `hash` is the SHA-256 of the entry without that field, `prev` the hash of the entry before. A schema cannot check the chain: verify-ledger does.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "format",
+  "ledger",
+  "seq",
+  "prev",
+  "time",
+  "kind",
+  "attribution",
+  "body",
+  "hash"
+ ],
+ "properties": {
+  "format": {
+   "const": "factory-ledger/1"
+  },
+  "ledger": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{32}$"
+  },
+  "seq": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "prev": {
+   "$ref": "#/$defs/sha256"
+  },
+  "time": {
+   "$ref": "#/$defs/utc_time"
+  },
+  "kind": {
+   "enum": [
+    "ledger.opened",
+    "ledger.recovered",
+    "run.manifest",
+    "run.refused"
+   ]
+  },
+  "attribution": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [],
+   "properties": {
+    "product": {
+     "$ref": "#/$defs/text"
+    },
+    "intent": {
+     "$ref": "#/$defs/text"
+    },
+    "plan": {
+     "$ref": "#/$defs/text"
+    },
+    "task": {
+     "$ref": "#/$defs/text"
+    },
+    "attempt": {
+     "type": "integer",
+     "minimum": 0
+    },
+    "cell": {
+     "$ref": "#/$defs/text"
+    },
+    "call": {
+     "$ref": "#/$defs/text"
+    },
+    "role_class": {
+     "$ref": "#/$defs/text"
+    },
+    "catalog_role": {
+     "$ref": "#/$defs/text"
+    },
+    "model": {
+     "$ref": "#/$defs/text"
+    },
+    "tier": {
+     "$ref": "#/$defs/text"
+    },
+    "harness_version": {
+     "$ref": "#/$defs/text"
+    },
+    "agent_adapter": {
+     "$ref": "#/$defs/text"
+    },
+    "operator": {
+     "type": "string",
+     "pattern": "^operator-[1-9][0-9]*$"
+    },
+    "routine": {
+     "$ref": "#/$defs/text"
+    }
+   }
+  },
+  "body": {
+   "type": "object"
+  },
+  "hash": {
+   "$ref": "#/$defs/sha256"
+  }
+ },
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "kind": {
+      "const": "ledger.opened"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "machine"
+      ],
+      "properties": {
+       "machine": {
+        "type": "string",
+        "pattern": "^machine-[1-9][0-9]*$"
+       }
+      }
+     },
+     "seq": {
+      "const": 0
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "kind": {
+      "const": "ledger.recovered"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "set_aside_sha256",
+       "set_aside_bytes"
+      ],
+      "properties": {
+       "set_aside_sha256": {
+        "$ref": "#/$defs/sha256"
+       },
+       "set_aside_bytes": {
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     },
+     "seq": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "kind": {
+      "const": "run.manifest"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "manifest"
+      ],
+      "properties": {
+       "manifest": {
+        "type": "object"
+       }
+      }
+     },
+     "seq": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   }
+  },
+  {
+   "if": {
+    "properties": {
+     "kind": {
+      "const": "run.refused"
+     }
+    }
+   },
+   "then": {
+    "properties": {
+     "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "run_id",
+       "reasons"
+      ],
+      "properties": {
+       "run_id": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+       },
+       "reasons": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+          "reason"
+         ],
+         "properties": {
+          "reason": {
+           "$ref": "#/$defs/text"
+          },
+          "path": {
+           "$ref": "#/$defs/text"
+          }
+         }
+        }
+       }
+      }
+     },
+     "seq": {
+      "type": "integer",
+      "minimum": 1
+     }
+    }
+   }
+  }
+ ],
+ "$defs": {
+  "text": {
+   "type": "string",
+   "pattern": "\\S"
+  },
+  "sha256": {
+   "type": "string",
+   "pattern": "^[0-9a-f]{64}$"
+  },
+  "utc_time": {
+   "type": "string",
+   "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{6}Z$"
+  }
+ }
+}
