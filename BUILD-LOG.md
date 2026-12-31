@@ -276,7 +276,7 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 **Agent:** Claude Code, desktop app **[ours]**
 **Model:** Claude Opus 5.6 **[ours]**
 **Effort:** High, as the operator said. The agent itself sees only a number, 8 **[ours]**
-**Elapsed time:** started 22:45 CET. Not finished
+**Elapsed time:** started 22:45 CET. Tasks 1 to 7 took until about midnight. Not finished
 **Model cost:** unknown
 
 ### The prompt, word for word
@@ -365,3 +365,63 @@ Also seen, and not asked by the plan:
 - **If the program that started a cell is killed, the cell goes on.** The factory has to look for leftovers when it starts.
 - Slips of the agent: the first IPv6 try passed two addresses as one word, the second found its port in use, a third used the Linux number for IPv6 on macOS. The fourth worked. **[ours]**
 - Slip: the try with a missing image asked the public image registry for a made-up name. Harmless, but it left the machine. Later tries use names that cannot be looked up.
+
+### Task 3: the cell image
+
+- Our own script writes it from the pinned base image. Built twice, the bytes are the same, and the digest is the one that the runtime shows. A test builds it again from the real base image each time and compares it with the pinned digest.
+- The name of the image cannot be looked up on the internet, so a missing image is an error and not a download.
+- The guard was tried in a real cell before anything else was built on it. Three faults turned up:
+  - A try over IPv6 failed before there was a packet, so nothing was logged. There is now a route that leads into the filter.
+  - Refused system calls were not logged. The kernel writes them to its own log now, and the guard reads that. The kernel limits this to about ten lines in five seconds, so many tries at once are counted too low.
+  - One try over IPv6 was counted twice. The guard now answers it with a reset.
+- A scan of 3,000 ports was logged without a loss.
+
+### Tasks 4 to 7
+
+The order was 5, 6, 4, 7: the gateway, the broker and the name server do not need a cell, and the life of a cell needs them.
+
+- **Task 5, the gateway.** Read from the provider's own documentation of today. It showed a way out that the blueprint does not name: a picture or a document in a permitted call can be given as an address, and then **the provider** fetches it. The gateway refuses that, at every depth. (F55)
+- **Task 6, the broker and the name server.** One kind, a small catalogue of test texts. All other kinds are refused with their code.
+- **Task 4, the life of a cell.** Create, check from outside, probe, guard, gate, watch, kill, keep the workspace, remove. The factory's own code opens no gate while the firewall rule is missing, and a test shows this. The switch for the tests is in `tests/cells/support.py` and nowhere else.
+- **Task 7, an honest cell.** It calls the model, whole and as a stream, and gets a text from the broker. Zero counted attempts. Rows 24 to 30 of the plan pass.
+
+All tests: 262 passed in 294 s, on real cells. One more was added after that, and all 263 passed again.
+
+**What did not work at first:**
+
+| What | Cause | Found by |
+| --- | --- | --- |
+| Two doors with the same port became one, without an error | The agent kept them in a table with the port as its key | The test for a port that is taken |
+| Now and then a cell ended with "not found" while it was cleaned up, about one run in four. The rest of the cleaning was then skipped, and the entry in the ledger too | The helper cell that copies the workspace removed itself a little later than it ended | Errors in runs that had nothing to do with the change under test. The first full run had passed |
+| The name server heard packets from another interface | On macOS, tying a socket to an interface keeps out connections, but **not single UDP packets**. The tries of section 5 had looked at TCP only | A new test. The server now looks at each packet |
+| A cell that nobody waited for kept its ports after the control plane had closed | Not thought of | One broken line made nine other tests fail |
+| Ten of 30 lines broken on purpose were not noticed by any test. Among them: the check of the provider's certificate, a redirect, the size of an answer, the tie to the interface | Tests that asked only whether something failed, and not why | Breaking the code on purpose. All ten are noticed now, and so are three more in the code of the cells |
+
+- **Commits failed.** Each commit is signed, and the signing program did not answer without the operator. The agent did not go around it. The work of tasks 3 to 7 waited uncommitted. **[ours]**
+
+**Known limits at this point:**
+
+- The gateway looks for the key in each part of an answer. A key that is split over two parts of a stream would not be found. The cell never has the key, so it cannot ask for it.
+- The test of the certificate looks at the settings. No encrypted connection was made, because there is no provider yet.
+- Without the firewall rule a cell can reach the host until the guard is up. Only our own first program runs then.
+
+### Decided or confirmed by the operator
+
+- The choices of section 3 of the plan, with the system service for the firewall rule.
+- Starting the container services, and downloading the kernel and one base image. Neither the services nor the kernel were needed: both were there.
+- The administrator password and the restart: the agent says when, and waits.
+
+### What only a person could do so far
+
+- Switch off the mode that only allows planning.
+- Approve the signing of commits. **[ours]**
+
+### Corrections by the operator
+
+| Correction | Cause | What would have prevented it |
+| --- | --- | --- |
+| Stopped the session at the start and gave the prompt again | It began in the mode that only allows planning | A look at the mode before pasting. NEXT-PROMPT.md says so, above the prompt |
+
+### Where to go on
+
+After task 7 the agent stops and waits. Next is task 8: the hostile script, **before** the firewall rule exists.
