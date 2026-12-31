@@ -128,7 +128,7 @@ End with a plan for step 2.1 that a fresh session can follow from this repo alon
 **Agent:** Claude Code 2.1.358, desktop app **[ours]**
 **Model:** Claude Opus 5.6 **[ours]**
 **Effort:** the agent sees only the number 8, not the name of the setting **[ours]**
-**Elapsed time:** started at 17:45 CET
+**Elapsed time:** about 32 minutes, from 17:45 to 18:17 CET
 **Model cost:** unknown
 
 ### The prompt, word for word
@@ -191,3 +191,48 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - The line count showed five cases without a test (deep nesting that is closed, a copy without a lock file, a shortened commit hash, a broken git index, no repository at all). Tests were added. None of them found a fault.
 - Broke the code on purpose in scratch copies, 64 times, one spot each. 61 were noticed. Two of the other three were checks that `ssh-keygen` makes too, so they were removed. The third was the file lock, whose test had been left out for speed. On its own that test does notice.
 - Failed attempt: the first try to remove the lock changed nothing, because this machine has another `sed` than expected, and the test passed. It was repeated after making sure that the change was there. **[ours]**
+- Showed the evidence at the real commit `eb15061`: the demonstration of section 8 and all 31 cases.
+- For the plan of 2.2: read chapters 3 and 6 in full, parts of 1, 2, 7, 8, 10 and 11, the evidence page, and the runtime's own help and networking page for 1.8.0. No cell and no container service was started. Compared all 17 quotes in the plan with the pinned blueprint by script: all match.
+- Found on re-reading that plan: two tasks opened a cell without the firewall rule, which another line forbids. Now a switch in the test code allows it. Nobody but the agent that wrote the plan has read it yet.
+
+### Decided or confirmed by the operator
+
+- **Language:** Python without packages, recorded as 0007. **All other choices** in section 3 of the 2.1 plan, in the same sentence.
+- **Commits:** one for each finished task on the branch. No push and no pull request without a word from the operator.
+
+### What only a person could do
+
+- Agree to the choices, and switch the session out of the planning mode.
+- Still to come: review the code of 2.1. The guide asks for it for every component until the factory builds itself (F3).
+- Still to come in 2.2: allow two downloads, choose how the firewall rule survives a restart, and type the administrator password once.
+
+### Corrections by the operator
+
+| Correction | Cause | Instruction that would have prevented it |
+| --- | --- | --- |
+| Stopped the agent and gave the same prompt again, with the planning mode off. No reason was given | The session started in a mode that forbids changes, and the agent followed it although the prompt asked for work and a plan existed | None in the prompt. Before starting: "start in a mode that lets the agent work". Now in NEXT-PROMPT.md **[ours]** |
+
+### "Done when" check
+
+"A changed entry is noticed. A record from uncommitted code is refused".
+
+| What was tried, at commit `eb15061` with a throwaway key | Result |
+| --- | --- |
+| A ledger, before and after one changed character | Accepted, then refused: `hash-mismatch at entry 0` |
+| A run from the clean commit | Signed, and accepted by the verifier |
+| The same after one space was added to a control plane file | The signer refuses: `uncommitted-change`. The ledger records it, and there is no manifest |
+| A manifest that says dirty, signed with the right key | The verifier refuses: `tree-not-clean` |
+| The 28 cases of the plan, and three more | 31 of 31 as they must, each for the reason named |
+| Old copy put back, or everything rewritten with the key | **Accepted** when nothing else is known. Noticed only against a head recorded elsewhere, which starts in 2.4 |
+| Lines the tests do not reach | 13 of 945 when it was last counted, two small checks were removed after that. Nine run only in programs that the tests start. One is the flush on Linux. Three guard against a file that changes during the check |
+
+**Passed.** Not shown: a real power cut, any other computer than this one, and any system other than macOS.
+
+### What the next person should do differently
+
+- Start the session in a mode that lets the agent work. **[ours]**
+- Do not trust `git status` as the answer to "is this code committed". Compare the files with the commit.
+- Ask which code must be committed: the script that calls the factory counts too.
+- After the tests pass, break the code on purpose, one spot at a time. It takes minutes and says more than a count of lines.
+- Make sure that a trick or a breakage really happened before you trust the result. Twice in this session a command did nothing, and the result looked fine.
+- Read the evidence page of the blueprint too, not only the chapters that the guide names (F44).
