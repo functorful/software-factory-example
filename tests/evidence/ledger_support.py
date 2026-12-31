@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from control_plane.evidence import names
 from control_plane.evidence.canonical import canonical, parse
 from control_plane.evidence.ledger import (
     HEAD_FILE,
@@ -18,14 +19,15 @@ from tests.evidence.support import EvidenceTest, make_key, public
 MACHINE = "machine-1"
 OTHER_MACHINE = "machine-2"
 START = datetime(2026, 1, 1, tzinfo=UTC)
-REASONS = "reasons"
-RUN_ID = "run_id"
 ENTRIES = 6  # with the first entry, which the ledger writes itself
 
 
 def refused_run(number: int) -> dict[str, Any]:
     """A small body of a kind that needs no manifest."""
-    return {RUN_ID: f"run-{number}", REASONS: [{"reason": "untracked-file", "path": "a"}]}
+    return {
+        names.RUN_ID: f"run-{number}",
+        names.REASONS: [{names.REASON: "untracked-file", names.PATH: "a"}],
+    }
 
 
 class SteadyClock:
@@ -86,13 +88,13 @@ class LedgerTest(EvidenceTest):
 
     @staticmethod
     def with_new_hash(entry: dict[str, Any]) -> dict[str, Any]:
-        return {**entry, "hash": entry_hash(entry)}
+        return {**entry, names.HASH: entry_hash(entry)}
 
     def rewritten(self, entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """The same entries, numbered and linked again from the start."""
         result, previous = [], ZERO_HASH
         for number, entry in enumerate(entries):
-            entry = self.with_new_hash({**entry, "seq": number, "prev": previous})
-            previous = entry["hash"]
+            entry = self.with_new_hash({**entry, names.SEQ: number, names.PREV: previous})
+            previous = entry[names.HASH]
             result.append(entry)
         return result

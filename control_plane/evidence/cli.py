@@ -13,7 +13,8 @@ from pathlib import Path
 # Last in the list, so nothing in the repository can take the place of Python's own code.
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
-from control_plane.evidence.errors import Refusal  # noqa: E402
+from control_plane.evidence import names  # noqa: E402
+from control_plane.evidence.errors import Reason, Refusal  # noqa: E402
 from control_plane.evidence.ledger import (  # noqa: E402
     KnownHead,
     read_head,
@@ -35,6 +36,9 @@ def main(arguments: list[str]) -> int:
     except Refusal as refusal:
         _print(f"refused: {refusal}")
         return REFUSED
+    except OSError as error:
+        _print(f"refused: {Refusal(Reason.CANNOT_READ, error.strerror or 'unknown')}")
+        return REFUSED
     for line in lines:
         _print(line)
     return ACCEPTED
@@ -53,8 +57,8 @@ def _verify_manifest(options: argparse.Namespace) -> list[str]:
     content = verify_manifest(
         options.manifest.read_bytes(), options.public_key, options.repository
     )
-    commit = content["factory_setup"]["commit"]
-    return [f"accepted: {content['run_id']}, from clean commit {commit}"]
+    commit = content[names.FACTORY_SETUP][names.COMMIT]
+    return [f"accepted: {content[names.RUN_ID]}, from clean commit {commit}"]
 
 
 def _show_head(options: argparse.Namespace) -> list[str]:

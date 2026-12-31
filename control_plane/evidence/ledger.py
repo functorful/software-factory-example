@@ -10,6 +10,7 @@ import fcntl
 import hashlib
 import os
 import secrets
+import shutil
 import stat
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
@@ -18,7 +19,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, BinaryIO, NamedTuple
 
-from control_plane.evidence import fields
+from control_plane.evidence import fields, names
 from control_plane.evidence.canonical import canonical, digest, parse_canonical
 from control_plane.evidence.errors import Notice, Reason, Refusal
 from control_plane.evidence.signing import Purpose, seal, unseal
@@ -48,16 +49,16 @@ _RESERVED = frozenset({Kind.LEDGER_OPENED, Kind.LEDGER_RECOVERED})
 
 # What each kind must hold. A later component adds its kinds here.
 BODIES: dict[str, fields.Check] = {
-    Kind.LEDGER_OPENED: fields.record({"machine": fields.machine_label}),
+    Kind.LEDGER_OPENED: fields.record({names.MACHINE: fields.machine_label}),
     Kind.LEDGER_RECOVERED: fields.record(
-        {"set_aside_sha256": fields.sha256, "set_aside_bytes": fields.count}
+        {names.SET_ASIDE_SHA256: fields.sha256, names.SET_ASIDE_BYTES: fields.count}
     ),
-    Kind.RUN_MANIFEST: fields.record({"manifest": fields.any_object}),
+    Kind.RUN_MANIFEST: fields.record({names.MANIFEST: fields.any_object}),
     Kind.RUN_REFUSED: fields.record(
         {
-            "run_id": fields.run_label,
-            "reasons": fields.list_of(
-                fields.record({"reason": fields.text}, {"path": fields.text})
+            names.RUN_ID: fields.run_label,
+            names.REASONS: fields.list_of(
+                fields.record({names.REASON: fields.text}, {names.PATH: fields.file_name})
             ),
         }
     ),
@@ -65,43 +66,43 @@ BODIES: dict[str, fields.Check] = {
 
 # The attribution key of the blueprint's chapter 8.
 ATTRIBUTION: dict[str, fields.Check] = {
-    "product": fields.text,
-    "intent": fields.text,
-    "plan": fields.text,
-    "task": fields.text,
-    "attempt": fields.count,
-    "cell": fields.text,
-    "call": fields.text,
-    "role_class": fields.text,
-    "catalog_role": fields.text,
-    "model": fields.text,
-    "tier": fields.text,
-    "harness_version": fields.text,
-    "agent_adapter": fields.text,
-    "operator": fields.operator_label,
-    "routine": fields.text,
+    names.PRODUCT: fields.text,
+    names.INTENT: fields.text,
+    names.PLAN: fields.text,
+    names.TASK: fields.text,
+    names.ATTEMPT: fields.count,
+    names.CELL: fields.text,
+    names.CALL: fields.text,
+    names.ROLE_CLASS: fields.text,
+    names.CATALOG_ROLE: fields.text,
+    names.MODEL: fields.text,
+    names.TIER: fields.text,
+    names.HARNESS_VERSION: fields.text,
+    names.AGENT_ADAPTER: fields.text,
+    names.OPERATOR: fields.operator_label,
+    names.ROUTINE: fields.text,
 }
 
 _ledger_id = fields.matching(r"[0-9a-f]{32}")
 _check_entry = fields.record(
     {
-        "format": fields.one_of([FORMAT]),
-        "ledger": _ledger_id,
-        "seq": fields.count,
-        "prev": fields.sha256,
-        "time": fields.utc_time,
-        "kind": fields.text,
-        "attribution": fields.record({}, ATTRIBUTION),
-        "body": fields.any_object,
-        "hash": fields.sha256,
+        names.FORMAT: fields.one_of([FORMAT]),
+        names.LEDGER: _ledger_id,
+        names.SEQ: fields.count,
+        names.PREV: fields.sha256,
+        names.TIME: fields.utc_time,
+        names.KIND: fields.text,
+        names.ATTRIBUTION: fields.record({}, ATTRIBUTION),
+        names.BODY: fields.any_object,
+        names.HASH: fields.sha256,
     }
 )
 _check_head = fields.record(
     {
-        "format": fields.one_of([HEAD_FORMAT]),
-        "ledger": _ledger_id,
-        "seq": fields.count,
-        "hash": fields.sha256,
+        names.FORMAT: fields.one_of([HEAD_FORMAT]),
+        names.LEDGER: _ledger_id,
+        names.SEQ: fields.count,
+        names.HASH: fields.sha256,
     }
 )
 
@@ -166,7 +167,7 @@ def utc_text(time: datetime) -> str:
 
 def entry_hash(entry: Mapping[str, Any]) -> str:
     """The hash of an entry, computed without its field `hash`."""
-    return digest({name: value for name, value in entry.items() if name != "hash"})
+    return digest({name: value for name, value in entry.items() if name != names.HASH})
 
 
 def read_head(folder: Path, public_key: Path) -> Head:
@@ -179,7 +180,7 @@ def read_head(folder: Path, public_key: Path) -> Head:
         raise Refusal(Reason.HEAD_MISSING, "the ledger has no head") from None
     content = unseal(data, public_key, Purpose.LEDGER_HEAD)
     _check_head(content, "head")
-    return Head(content["ledger"], content["seq"], content["hash"])
+    return Head(content[names.LEDGER], content[names.SEQ], content[names.HASH])
 
 
 def verify_ledger(
@@ -237,18 +238,23 @@ class Ledger:
         entry = ledger._entry(
             Head(secrets.token_hex(16), -1, ZERO_HASH),
             Kind.LEDGER_OPENED,
-            {"machine": machine},
+            {names.MACHINE: machine},
             {},
         )
+        sealed_head = ledger._sealed_head(entry)
         draft = folder.with_name(f".{folder.name}-{secrets.token_hex(4)}")
         with _clear_disk_errors():
-            draft.mkdir(mode=_FOLDER_MODE)
-            ledger._write_file(draft / LOCK_FILE, b"")
-            ledger._write_file(draft / LEDGER_FILE, _line(entry))
-            ledger._write_file(draft / HEAD_FILE, ledger._sealed_head(entry))
-            ledger._flush_folder(draft)
-            disk.rename(draft, folder)
-            ledger._flush_folder(folder.parent)
+            try:
+                draft.mkdir(mode=_FOLDER_MODE)
+                ledger._write_file(draft / LOCK_FILE, b"")
+                ledger._write_file(draft / LEDGER_FILE, _line(entry))
+                ledger._write_file(draft / HEAD_FILE, sealed_head)
+                ledger._flush_folder(draft)
+                disk.rename(draft, folder)
+                ledger._flush_folder(folder.parent)
+            except OSError:
+                shutil.rmtree(draft, ignore_errors=True)
+                raise
         return ledger
 
     @classmethod
@@ -262,8 +268,8 @@ class Ledger:
     ) -> "Ledger":
         """Opens a ledger after checking all of it. Never makes a missing one.
 
-        Lines after the signed head are set aside, and an entry says so. Any other damage
-        is an error, and is never repaired.
+        One line after the signed head is what a crash can leave. It is set aside, and an
+        entry says so. Any other damage is an error, and is never repaired.
         """
         folder = folder.resolve()
         _refuse_repository(folder)
@@ -299,21 +305,21 @@ class Ledger:
         self, head: Head, kind: str, body: dict[str, Any], attribution: dict[str, Any]
     ) -> dict[str, Any]:
         entry = {
-            "format": FORMAT,
-            "ledger": head.ledger,
-            "seq": head.seq + 1,
-            "prev": head.hash,
-            "time": utc_text(self._clock()),
-            "kind": str(kind),
-            "attribution": attribution,
-            "body": body,
+            names.FORMAT: FORMAT,
+            names.LEDGER: head.ledger,
+            names.SEQ: head.seq + 1,
+            names.PREV: head.hash,
+            names.TIME: utc_text(self._clock()),
+            names.KIND: str(kind),
+            names.ATTRIBUTION: attribution,
+            names.BODY: body,
         }
-        entry["hash"] = entry_hash(entry)
+        entry[names.HASH] = entry_hash(entry)
         _check_content(entry)
         return entry
 
     def _settle(self, check_all: bool) -> tuple[Head, int]:
-        """The head, and where the next entry goes. Sets stray lines aside first.
+        """The head, and where the next entry goes. Sets a stray line aside first.
 
         Before an append it looks at the last entry only, to stay fast.
         """
@@ -329,16 +335,21 @@ class Ledger:
             stray = file.read()
             if not stray:
                 return head, end
+            if b"\n" in stray[:-1]:
+                # Entries that were signed once look like this under an older head.
+                raise Refusal(
+                    Reason.ENTRIES_AFTER_HEAD, "more than a crash can leave", head.seq + 1
+                )
             file.seek(0)
             return self._recover(head, file.read(end), stray)
 
     def _recover(self, head: Head, good: bytes, stray: bytes) -> tuple[Head, int]:
-        """A crash in here leaves stray lines again, so nothing is lost."""
+        """A crash in here leaves one stray line again, so nothing is lost."""
         hash_ = hashlib.sha256(stray).hexdigest()
         entry = self._entry(
             head,
             Kind.LEDGER_RECOVERED,
-            {"set_aside_sha256": hash_, "set_aside_bytes": len(stray)},
+            {names.SET_ASIDE_SHA256: hash_, names.SET_ASIDE_BYTES: len(stray)},
             {},
         )
         sealed_head = self._sealed_head(entry)
@@ -360,14 +371,14 @@ class Ledger:
                 self._replace(HEAD_FILE, sealed_head)
             except OSError:
                 # Take the entry back, unless the head already names it.
-                if self.head().hash != entry["hash"]:
+                if self.head().hash != entry[names.HASH]:
                     self._disk.truncate(file, size)
                 raise
             finally:
                 os.close(file)
 
     def _sealed_head(self, entry: Mapping[str, Any]) -> bytes:
-        content = {"format": HEAD_FORMAT, **_head_of(entry)._asdict()}
+        content = {names.FORMAT: HEAD_FORMAT, **_head_of(entry)._asdict()}
         return seal(content, self._private_key, Purpose.LEDGER_HEAD)
 
     def _replace(self, name: str, data: bytes) -> None:
@@ -409,18 +420,18 @@ def _line(entry: Mapping[str, Any]) -> bytes:
 
 
 def _head_of(entry: Mapping[str, Any]) -> Head:
-    return Head(entry["ledger"], entry["seq"], entry["hash"])
+    return Head(entry[names.LEDGER], entry[names.SEQ], entry[names.HASH])
 
 
 def _check_content(entry: Any) -> None:
     """The entry alone: its fields, its kind and what that kind must hold."""
     _check_entry(entry, "entry")
-    kind = entry["kind"]
+    kind = entry[names.KIND]
     if kind not in BODIES:
         raise Refusal(Reason.KIND_UNKNOWN, ascii(kind))
-    if (kind == Kind.LEDGER_OPENED) != (entry["seq"] == 0):
+    if (kind == Kind.LEDGER_OPENED) != (entry[names.SEQ] == 0):
         raise Refusal(Reason.KIND_RESERVED, "the first entry opens the ledger, no other")
-    BODIES[kind](entry["body"], "body")
+    BODIES[kind](entry[names.BODY], names.BODY)
 
 
 def _check_chain(
@@ -439,13 +450,14 @@ def _check_chain(
             _check_link(entry, head.ledger, number, previous_hash)
         except Refusal as refusal:
             raise Refusal(refusal.reason, refusal.detail, number) from None
-        if any(k.seq == number and k.hash != entry["hash"] for k in known):
+        if any(k.seq == number and k.hash != entry[names.HASH] for k in known):
             raise Refusal(Reason.KNOWN_HEAD_MISMATCH, entry=number)
-        if entry["time"] < previous_time:
+        if entry[names.TIME] < previous_time:
             notices.append((number, Notice.CLOCK_WENT_BACK))
-        if entry["kind"] == Kind.LEDGER_RECOVERED:
-            recoveries.append((number, entry["body"]["set_aside_sha256"]))
-        previous_hash, previous_time = entry["hash"], entry["time"]
+        if entry[names.KIND] == Kind.LEDGER_RECOVERED:
+            notices.append((number, Notice.ENTRIES_SET_ASIDE))
+            recoveries.append((number, entry[names.BODY][names.SET_ASIDE_SHA256]))
+        previous_hash, previous_time = entry[names.HASH], entry[names.TIME]
     if previous_hash != head.hash:
         raise Refusal(Reason.HEAD_MISMATCH, "not the entry that was signed", head.seq)
     for k in sorted(known):
@@ -468,13 +480,13 @@ def _check_set_aside(folder: Path, chain: _Chain) -> None:
 
 def _check_link(entry: Any, ledger: str, number: int, previous_hash: str) -> None:
     _check_entry(entry, "entry")
-    if entry["ledger"] != ledger:
+    if entry[names.LEDGER] != ledger:
         raise Refusal(Reason.OTHER_LEDGER)
-    if entry["seq"] != number:
-        raise Refusal(Reason.WRONG_NUMBER, f"it says {entry['seq']}")
-    if entry["prev"] != previous_hash:
+    if entry[names.SEQ] != number:
+        raise Refusal(Reason.WRONG_NUMBER, f"it says {entry[names.SEQ]}")
+    if entry[names.PREV] != previous_hash:
         raise Refusal(Reason.LINK_BROKEN, "the entry before it was changed")
-    if entry_hash(entry) != entry["hash"]:
+    if entry_hash(entry) != entry[names.HASH]:
         raise Refusal(Reason.HASH_MISMATCH, "the entry was changed")
     _check_content(entry)
 

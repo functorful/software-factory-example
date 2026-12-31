@@ -30,6 +30,7 @@ class Reason(StrEnum):
     INSIDE_REPOSITORY = "inside-repository"
     OPEN_TO_OTHERS = "open-to-others"
     WRITE_FAILED = "write-failed"
+    CANNOT_READ = "cannot-read"
 
     # Ledger: what it says
     KIND_UNKNOWN = "kind-unknown"
@@ -65,6 +66,7 @@ class Notice(StrEnum):
     """Worth a look, but no reason to refuse."""
 
     CLOCK_WENT_BACK = "clock-went-back"
+    ENTRIES_SET_ASIDE = "entries-set-aside"
 
 
 NO_ENTRY = -1

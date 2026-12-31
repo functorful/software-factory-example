@@ -3,6 +3,7 @@ import stat
 import subprocess
 from datetime import timedelta
 
+from control_plane.evidence import names
 from control_plane.evidence.errors import Notice, Reason
 from control_plane.evidence.ledger import (
     HEAD_FORMAT,
@@ -17,7 +18,6 @@ from control_plane.evidence.signing import Purpose, seal
 from tests.evidence.ledger_support import (
     ENTRIES,
     MACHINE,
-    RUN_ID,
     LedgerTest,
     refused_run,
 )
@@ -33,12 +33,12 @@ class AppendTest(LedgerTest):
         self.assertEqual(LAST, report.head.seq)
         self.assertEqual((), report.notices)
         self.assertEqual(report.head, read_head(self.place, self.public_key))
-        self.assertEqual(list(range(ENTRIES)), [e["seq"] for e in self.entries()])
+        self.assertEqual(list(range(ENTRIES)), [e[names.SEQ] for e in self.entries()])
 
     def test_append_returns_the_new_head(self):
-        head = self.ledger.append(Kind.RUN_REFUSED, refused_run(9), {"product": "p"})
+        head = self.ledger.append(Kind.RUN_REFUSED, refused_run(9), {names.PRODUCT: "p"})
         self.assertEqual(head, read_head(self.place, self.public_key))
-        self.assertEqual({"product": "p"}, self.entries()[-1]["attribution"])
+        self.assertEqual({names.PRODUCT: "p"}, self.entries()[-1][names.ATTRIBUTION])
 
     def test_accepts_a_copy_without_the_lock_file(self):
         (self.place / LOCK_FILE).unlink()
@@ -80,13 +80,13 @@ class AppendTest(LedgerTest):
         good = refused_run(9)
         cases = [
             (Reason.KIND_UNKNOWN, "run.unknown", good, {}),
-            (Reason.KIND_RESERVED, Kind.LEDGER_OPENED, {"machine": MACHINE}, {}),
+            (Reason.KIND_RESERVED, Kind.LEDGER_OPENED, {names.MACHINE: MACHINE}, {}),
             (Reason.KIND_RESERVED, Kind.LEDGER_RECOVERED, {}, {}),
-            (Reason.FIELD_MISSING, Kind.RUN_REFUSED, {RUN_ID: "run-9"}, {}),
+            (Reason.FIELD_MISSING, Kind.RUN_REFUSED, {names.RUN_ID: "run-9"}, {}),
             (Reason.FIELD_UNKNOWN, Kind.RUN_REFUSED, {**good, "more": 1}, {}),
-            (Reason.FIELD_INVALID, Kind.RUN_REFUSED, {**good, RUN_ID: 1}, {}),
+            (Reason.FIELD_INVALID, Kind.RUN_REFUSED, {**good, names.RUN_ID: 1}, {}),
             (Reason.FIELD_UNKNOWN, Kind.RUN_REFUSED, good, {"colour": "red"}),
-            (Reason.FIELD_INVALID, Kind.RUN_REFUSED, good, {"product": ""}),
+            (Reason.FIELD_INVALID, Kind.RUN_REFUSED, good, {names.PRODUCT: ""}),
         ]
         before = self.lines()
         for reason, kind, body, attribution in cases:
@@ -131,7 +131,7 @@ class AttackTest(LedgerTest):
 
     def test_changed_entry_with_new_hash(self):
         entries = self.entries()
-        entries[MIDDLE]["body"][RUN_ID] = "run-8"
+        entries[MIDDLE][names.BODY][names.RUN_ID] = "run-8"
         entries[MIDDLE] = self.with_new_hash(entries[MIDDLE])
         self.write_entries(entries)
         self.assert_noticed(Reason.LINK_BROKEN, MIDDLE + 1)
@@ -144,7 +144,11 @@ class AttackTest(LedgerTest):
     def test_inserted_entry(self):
         entries = self.entries()
         extra = self.with_new_hash(
-            {**entries[MIDDLE], "prev": entries[MIDDLE - 1]["hash"], "body": refused_run(8)}
+            {
+                **entries[MIDDLE],
+                names.PREV: entries[MIDDLE - 1][names.HASH],
+                names.BODY: refused_run(8),
+            }
         )
         self.write_entries(entries[:MIDDLE] + [extra] + entries[MIDDLE:])
         self.assert_noticed(Reason.WRONG_NUMBER, MIDDLE + 1)
@@ -162,7 +166,7 @@ class AttackTest(LedgerTest):
 
     def test_changed_last_entry_with_new_hash(self):
         entries = self.entries()
-        entries[LAST]["body"][RUN_ID] = "run-8"
+        entries[LAST][names.BODY][names.RUN_ID] = "run-8"
         entries[LAST] = self.with_new_hash(entries[LAST])
         self.write_entries(entries)
         self.assert_noticed(Reason.HEAD_MISMATCH, LAST)
@@ -182,24 +186,24 @@ class AttackTest(LedgerTest):
 
     def test_rewritten_without_the_key(self):
         entries = self.entries()
-        entries[1]["body"][RUN_ID] = "run-8"
+        entries[1][names.BODY][names.RUN_ID] = "run-8"
         self.write_entries(self.rewritten(entries))
         self.assert_noticed(Reason.HEAD_MISMATCH, LAST)
 
     def test_entries_of_another_ledger(self):
-        entries = [{**entry, "ledger": "0" * 32} for entry in self.entries()]
+        entries = [{**entry, names.LEDGER: "0" * 32} for entry in self.entries()]
         self.write_entries(self.rewritten(entries))
         self.assert_noticed(Reason.OTHER_LEDGER, 0)
 
     def test_head_signed_with_another_key(self):
-        self.sign_head(LAST, self.entries()[LAST]["hash"], key=self.other_key)
+        self.sign_head(LAST, self.entries()[LAST][names.HASH], key=self.other_key)
         self.assert_refused(
             Reason.SIGNATURE_INVALID, verify_ledger, self.place, self.public_key
         )
 
     def test_head_signed_for_another_purpose(self):
         self.sign_head(
-            LAST, self.entries()[LAST]["hash"], purpose=Purpose.RUN_MANIFEST
+            LAST, self.entries()[LAST][names.HASH], purpose=Purpose.RUN_MANIFEST
         )
         self.assert_refused(
             Reason.SIGNATURE_INVALID, verify_ledger, self.place, self.public_key
@@ -257,36 +261,36 @@ class AttackTest(LedgerTest):
     def test_rewritten_with_the_key(self):
         known = read_head(self.place, self.public_key)
         entries = self.entries()
-        entries[1]["body"][RUN_ID] = "run-8"
+        entries[1][names.BODY][names.RUN_ID] = "run-8"
         entries = self.rewritten(entries)
         self.write_entries(entries)
-        self.sign_head(LAST, entries[LAST]["hash"])
+        self.sign_head(LAST, entries[LAST][names.HASH])
         self.assertEqual(LAST, verify_ledger(self.place, self.public_key).head.seq)
         self.assert_noticed(
             Reason.KNOWN_HEAD_MISMATCH, LAST, KnownHead(known.seq, known.hash)
         )
 
     def test_known_heads_of_an_honest_ledger(self):
-        known = [KnownHead(e["seq"], e["hash"]) for e in self.entries()]
+        known = [KnownHead(e[names.SEQ], e[names.HASH]) for e in self.entries()]
         verify_ledger(self.place, self.public_key, known)
 
     def test_first_entry_must_open_the_ledger(self):
         entries = self.rewritten(self.entries()[1:])
         self.write_entries(entries)
-        self.sign_head(LAST - 1, entries[-1]["hash"])
+        self.sign_head(LAST - 1, entries[-1][names.HASH])
         self.assert_noticed(Reason.KIND_RESERVED, 0)
 
     def test_unknown_format(self):
         entries = self.entries()
-        entries[MIDDLE]["format"] = "factory-ledger/2"
+        entries[MIDDLE][names.FORMAT] = "factory-ledger/2"
         self.write_entries(entries)
         self.assert_noticed(Reason.FIELD_INVALID, MIDDLE)
 
     def sign_head(self, seq: int, hash_: str, key=None, purpose=Purpose.LEDGER_HEAD):
         content = {
-            "format": HEAD_FORMAT,
-            "ledger": self.entries()[0]["ledger"],
-            "seq": seq,
-            "hash": hash_,
+            names.FORMAT: HEAD_FORMAT,
+            names.LEDGER: self.entries()[0][names.LEDGER],
+            names.SEQ: seq,
+            names.HASH: hash_,
         }
         self.head_file.write_bytes(seal(content, key or self.key, purpose))

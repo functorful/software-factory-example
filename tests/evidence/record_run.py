@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
+from control_plane.evidence import names  # noqa: E402
 from control_plane.evidence.canonical import digest  # noqa: E402
 from control_plane.evidence.errors import Refusal  # noqa: E402
 from control_plane.evidence.fields import NOT_APPLICABLE  # noqa: E402
@@ -21,18 +22,18 @@ MACHINE = "machine-1"
 NO_CELLS = {NOT_APPLICABLE: "no cells before step 2.2"}
 NO_MODEL = {NOT_APPLICABLE: "this run calls no model"}
 CONDITIONS = {
-    "candidate": {"name": "evidence-ledger", "version": "step-2.1"},
-    "sandbox": {
-        "runtime": NO_CELLS,
-        "image_digest": NO_CELLS,
-        "isolation_level": NO_CELLS,
-        "network_policy_sha256": NO_CELLS,
+    names.CANDIDATE: {names.NAME: "evidence-ledger", names.VERSION: "step-2.1"},
+    names.SANDBOX: {
+        names.RUNTIME: NO_CELLS,
+        names.IMAGE_DIGEST: NO_CELLS,
+        names.ISOLATION_LEVEL: NO_CELLS,
+        names.NETWORK_POLICY_SHA256: NO_CELLS,
     },
-    "models": NO_MODEL,
-    "harness": NO_MODEL,
-    "machine_class": "a throwaway test",
-    "machine": MACHINE,
-    "operator": "operator-1",
+    names.MODELS: NO_MODEL,
+    names.HARNESS: NO_MODEL,
+    names.MACHINE_CLASS: "a throwaway test",
+    names.MACHINE: MACHINE,
+    names.OPERATOR: "operator-1",
 }
 RESULTS_SHA256 = digest({"pretend": "results"})
 

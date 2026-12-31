@@ -128,7 +128,7 @@ End with a plan for step 2.1 that a fresh session can follow from this repo alon
 **Agent:** Claude Code 2.1.358, desktop app **[ours]**
 **Model:** Claude Opus 5.6 **[ours]**
 **Effort:** High, as the operator said. The agent itself sees only a number, 8 **[ours]**
-**Elapsed time:** about 32 minutes, from 17:45 to 18:17 CET
+**Elapsed time:** about 32 minutes, from 17:45 to 18:17 CET. The review was answered later, until about 19:10
 **Model cost:** unknown
 
 ### The prompt, word for word
@@ -196,6 +196,16 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - Found on re-reading that plan: two tasks opened a cell without the firewall rule, which another line forbids. Now a switch in the test code allows it. Nobody but the agent that wrote the plan has read it yet.
 - Failed attempt: opening the pull request, for the same reason as in session 1. The branch was pushed without trouble. The host's command-line tool gets its token from a password manager that needs a prompt, and the agent's shell has none. The app does not let the agent type into the operator's terminal in this mode either. So the operator has to run that one command. **[ours]**
 - The operator ran it, picked the token by hand, and the pull request opened. GitHub had refused the token in session 1.
+- A review was posted on the pull request, with six findings. All six were right, and the agent repeated the first four before it changed anything:
+  1. **A real hole.** Someone without the key could put back only an older head. The next write then set the signed entries after it aside, as if a crash had left them, and signed that with the real key. The ledger was accepted without a word. Now more than one line after the head is refused, and every entry about lines set aside gives a notice. One line looks the same as a crash, so it is still set aside, but with the notice.
+  2. A refusal that the ledger could not record gave the wrong reason, and left no entry. Fixed for a bad run label and for a file named with only spaces.
+  3. The command line showed a Python error for files it cannot read. Now it says `refused: cannot-read`.
+  4. A failed creation left a half-made folder behind. Now it signs first and cleans up.
+  5. No checks run on the host. Not changed: workflows are off here by decision 0003, so this is the operator's choice. The code now does stop with a clear message on a Python older than 3.12.
+  6. Field names were repeated as text. They now stand once, in `control_plane/evidence/names.py`, and the tests use the same ones.
+- Why the agent missed the first one: its tests put back the ledger and the head together, or added lines without the key. No test put back the head alone.
+- After the fixes: 136 tests passed, and 32 of 32 cases.
+- Failed attempt: the first commit of these fixes. The program that signs commits refused twice and needed the operator, and the agent at first reported the commit as done, because the last command in the line had succeeded. It saw the mistake in the history right after. **[ours]**
 
 ### Decided or confirmed by the operator
 
@@ -240,4 +250,5 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - Ask which code must be committed: the script that calls the factory counts too.
 - After the tests pass, break the code on purpose, one spot at a time. It takes minutes and says more than a count of lines.
 - Make sure that a trick or a breakage really happened before you trust the result. Twice in this session a command did nothing, and the result looked fine.
+- For every pair of files that belong together, put back an older copy of each one alone, and then let the factory write.
 - Read the evidence page of the blueprint too, not only the chapters that the guide names (F44).

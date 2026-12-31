@@ -121,6 +121,9 @@ CASES = [
     Case(31, "Change or remove what was set aside", NOTICED,
          [FAILURES + "RecoveryTest"
           ".test_notices_when_what_was_set_aside_is_changed_or_gone"]),
+    Case(32, "Put back only the older head", "refused, or set aside with a notice",
+         [FAILURES + "RecoveryTest.test_head_put_back_alone",
+          FAILURES + "RecoveryTest.test_head_put_back_by_one_entry_leaves_a_notice"]),
 ]
 
 

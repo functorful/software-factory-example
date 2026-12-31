@@ -15,6 +15,7 @@ def is_valid(value: Any, schema: dict[str, Any], root: dict[str, Any] = {}) -> b
         "enum": lambda s: value in s,
         "type": lambda s: isinstance(value, TYPES[s]) and not isinstance(value, bool),
         "pattern": lambda s: not isinstance(value, str) or bool(re.search(s, value)),
+        "minLength": lambda s: not isinstance(value, str) or len(value) >= s,
         "minimum": lambda s: not isinstance(value, int) or value >= s,
         "minItems": lambda s: not isinstance(value, list) or len(value) >= s,
         "items": lambda s: not isinstance(value, list)

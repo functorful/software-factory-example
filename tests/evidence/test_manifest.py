@@ -4,7 +4,7 @@ import subprocess
 from collections.abc import Iterator
 from unittest import mock
 
-from control_plane.evidence import manifest
+from control_plane.evidence import manifest, names
 from control_plane.evidence.canonical import canonical, parse
 from control_plane.evidence.errors import Reason
 from control_plane.evidence.fields import NOT_APPLICABLE
@@ -29,7 +29,6 @@ from tests.evidence.repository_support import CODE_FILE, Repository, run_python
 from tests.evidence.support import EvidenceTest, make_key, public
 
 RECORD_RUN = "tests/evidence/record_run.py"
-SETUP = "factory_setup"
 CHANGED = "changed"
 
 
@@ -61,19 +60,19 @@ class ManifestTest(EvidenceTest):
     def content(self) -> dict:
         """What an honest manifest for this repository says, made by the test."""
         return {
-            "format": FORMAT,
-            "run_id": RUN,
-            "kind": RunKind.EVALUATION,
-            "started": "2026-01-01T00:00:00.000000Z",
-            "ended": "2026-01-01T00:00:01.000000Z",
-            SETUP: {
-                "commit": self.repository.head(),
-                "tree": self.repository.tree(),
-                "state": CLEAN,
+            names.FORMAT: FORMAT,
+            names.RUN_ID: RUN,
+            names.KIND: RunKind.EVALUATION,
+            names.STARTED: "2026-01-01T00:00:00.000000Z",
+            names.ENDED: "2026-01-01T00:00:01.000000Z",
+            names.FACTORY_SETUP: {
+                names.COMMIT: self.repository.head(),
+                names.TREE: self.repository.tree(),
+                names.STATE: CLEAN,
             },
             **copy.deepcopy(CONDITIONS),
-            "results_sha256": RESULTS_SHA256,
-            "ledger_head": {"ledger": "0" * 32, "seq": 0, "hash": "0" * 64},
+            names.RESULTS_SHA256: RESULTS_SHA256,
+            names.LEDGER_HEAD: {names.LEDGER: "0" * 32, names.SEQ: 0, names.HASH: "0" * 64},
         }
 
     def seal(self, content: dict) -> bytes:
@@ -87,8 +86,8 @@ class SignerTest(ManifestTest):
         self.assertIn(f"refused: {reason}", result.stdout)
         self.assertFalse(self.manifest.exists())
         last = self.entries()[-1]
-        self.assertEqual(Kind.RUN_REFUSED, last["kind"])
-        self.assertIn(reason, [r["reason"] for r in last["body"]["reasons"]])
+        self.assertEqual(Kind.RUN_REFUSED, last[names.KIND])
+        self.assertIn(reason, [r[names.REASON] for r in last[names.BODY][names.REASONS]])
         verify_ledger(self.place, self.public_key)
         self.seen.append(reason)
 
@@ -96,13 +95,13 @@ class SignerTest(ManifestTest):
         result = self.record_run()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         content = self.verify(self.manifest.read_bytes())
-        self.assertEqual(self.repository.head(), content[SETUP]["commit"])
+        self.assertEqual(self.repository.head(), content[names.FACTORY_SETUP][names.COMMIT])
         opened, recorded = self.entries()
-        self.assertEqual(Kind.RUN_MANIFEST, recorded["kind"])
+        self.assertEqual(Kind.RUN_MANIFEST, recorded[names.KIND])
         self.assertEqual(
-            parse(self.manifest.read_bytes()), recorded["body"]["manifest"]
+            parse(self.manifest.read_bytes()), recorded[names.BODY][names.MANIFEST]
         )
-        self.assertEqual(opened["hash"], content["ledger_head"]["hash"])
+        self.assertEqual(opened[names.HASH], content[names.LEDGER_HEAD][names.HASH])
 
     def test_dirty_before_the_run(self):
         self.repository.change()
@@ -140,6 +139,20 @@ class SignerTest(ManifestTest):
             GIT_WORK_TREE=str(clean.folder),
         )
 
+    def test_run_id_that_is_no_label(self):
+        """Refused as such before the run, and not in the place of another reason."""
+        ledger = Ledger.create(self.place, self.key, self.public_key, MACHINE)
+        with mock.patch.object(manifest, "inspect_running_code") as inspect:
+            refusal = self.assert_refused(
+                Reason.FIELD_INVALID, start_run, ledger, self.key, "Run 1", RunKind.RUN
+            )
+        self.assertIn(names.RUN_ID, refusal.detail)
+        inspect.assert_not_called()
+
+    def test_file_with_a_name_of_spaces(self):
+        self.repository.write(" ", "")
+        self.assert_run_refused(Reason.UNTRACKED_FILE)
+
     def test_missing_field(self):
         """Each condition in turn, and each part of the sandbox."""
         state = TreeState(
@@ -147,9 +160,9 @@ class SignerTest(ManifestTest):
         )
         ledger = Ledger.create(self.place, self.key, self.public_key, MACHINE)
         without = [{k: v for k, v in CONDITIONS.items() if k != n} for n in CONDITIONS]
-        sandbox = CONDITIONS["sandbox"]
+        sandbox = CONDITIONS[names.SANDBOX]
         without += [
-            {**CONDITIONS, "sandbox": {k: v for k, v in sandbox.items() if k != name}}
+            {**CONDITIONS, names.SANDBOX: {k: v for k, v in sandbox.items() if k != name}}
             for name in sandbox
         ]
         with mock.patch.object(manifest, "inspect_running_code", return_value=state):
@@ -158,7 +171,7 @@ class SignerTest(ManifestTest):
                 self.assert_refused(
                     Reason.FIELD_MISSING, run.finish, conditions, RESULTS_SHA256
                 )
-                self.assertEqual(Kind.RUN_REFUSED, self.entries()[-1]["kind"])
+                self.assertEqual(Kind.RUN_REFUSED, self.entries()[-1][names.KIND])
             run = start_run(ledger, self.key, RUN, RunKind.RUN)
             self.verify(run.finish(CONDITIONS, RESULTS_SHA256))
 
@@ -181,19 +194,19 @@ class VerifierTest(ManifestTest):
 
     def test_says_dirty_with_a_good_signature(self):
         content = self.content()
-        content[SETUP]["state"] = DIRTY
+        content[names.FACTORY_SETUP][names.STATE] = DIRTY
         self.assert_verifier_refuses(Reason.TREE_NOT_CLEAN, content)
 
     def test_commit_that_does_not_exist(self):
         content = self.content()
-        content[SETUP]["commit"] = "0" * 40
+        content[names.FACTORY_SETUP][names.COMMIT] = "0" * 40
         self.assert_verifier_refuses(Reason.COMMIT_UNKNOWN, content)
 
     def test_commit_with_the_tree_of_another(self):
         content = self.content()
         self.repository.change()
         self.repository.commit()
-        content[SETUP]["tree"] = self.repository.tree()
+        content[names.FACTORY_SETUP][names.TREE] = self.repository.tree()
         self.assert_verifier_refuses(Reason.TREE_HASH_WRONG, content)
 
     def test_any_field_changed_or_removed_after_signing(self):
@@ -216,12 +229,12 @@ class VerifierTest(ManifestTest):
 
     def test_field_missing_or_wrong_with_a_good_signature(self):
         cases = [
-            (Reason.FIELD_INVALID, ["machine"], "somebodys-laptop.local"),
-            (Reason.FIELD_INVALID, ["operator"], "somebody"),
-            (Reason.FIELD_INVALID, ["models"], []),
-            (Reason.FIELD_INVALID, ["models"], {NOT_APPLICABLE: ""}),
-            (Reason.FIELD_INVALID, ["format"], "factory-run-manifest/2"),
-            (Reason.FIELD_INVALID, [SETUP, "commit"], "--help"),
+            (Reason.FIELD_INVALID, [names.MACHINE], "somebodys-laptop.local"),
+            (Reason.FIELD_INVALID, [names.OPERATOR], "somebody"),
+            (Reason.FIELD_INVALID, [names.MODELS], []),
+            (Reason.FIELD_INVALID, [names.MODELS], {NOT_APPLICABLE: ""}),
+            (Reason.FIELD_INVALID, [names.FORMAT], "factory-run-manifest/2"),
+            (Reason.FIELD_INVALID, [names.FACTORY_SETUP, names.COMMIT], "--help"),
             (Reason.FIELD_UNKNOWN, ["host_name"], "x"),
         ]
         for reason, path, value in cases:
@@ -240,10 +253,15 @@ class VerifierTest(ManifestTest):
 
     def test_models_that_were_used(self):
         content = self.content()
-        content["models"] = [
-            {"role_class": "builder", "tier": "T2", "model": "a-model", "effort": "medium"}
+        content[names.MODELS] = [
+            {
+                names.ROLE_CLASS: "builder",
+                names.TIER: "T2",
+                names.MODEL: "a-model",
+                names.EFFORT: "medium",
+            }
         ]
-        content["harness"] = {"name": "an-agent", "version": "1.0"}
+        content[names.HARNESS] = {names.NAME: "an-agent", names.VERSION: "1.0"}
         self.verify(self.seal(content))
 
     def assert_refused_any(self, data: bytes) -> Reason:

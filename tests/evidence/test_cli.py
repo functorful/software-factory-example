@@ -66,6 +66,20 @@ class CommandLineTest(LedgerTest):
         self.assertEqual(REFUSED, code)
         self.assertIn(Reason.LEDGER_MISSING, out)
 
+    def test_files_that_cannot_be_read(self):
+        ledger = self.place
+        self.place = self.public_key  # a file, not a folder
+        self.assert_cannot_be_read()
+        self.place = ledger
+        self.head_file.chmod(0)
+        self.assert_cannot_be_read()
+
+    def assert_cannot_be_read(self) -> None:
+        code, out = self.verify_ledger()
+        self.assertEqual(REFUSED, code)
+        self.assertIn(f"refused: {Reason.CANNOT_READ}", out)
+        self.assertNotIn(str(self.folder), out)
+
     def test_shows_notices(self):
         self.clock.now = self.clock.now.replace(year=2000)
         self.ledger.append(Kind.RUN_REFUSED, refused_run(9))

@@ -9,6 +9,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2]))
 
+from control_plane.evidence import names  # noqa: E402
 from control_plane.evidence.ledger import Disk, Kind, Ledger  # noqa: E402
 from tests.evidence.bad_disks import KillingDisk, Moment  # noqa: E402
 from tests.evidence.support import public  # noqa: E402
@@ -28,7 +29,7 @@ def main() -> None:
     for number in range(int(count)):
         run = f"{name}-{number}"
         ledger.append(
-            Kind.RUN_REFUSED, {"run_id": run, "reasons": [{"reason": "a-test"}]}
+            Kind.RUN_REFUSED, {names.RUN_ID: run, names.REASONS: [{names.REASON: "a-test"}]}
         )
         print(run, flush=True)
 

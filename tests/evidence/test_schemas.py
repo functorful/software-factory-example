@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from typing import Any
 from unittest import mock
 
-from control_plane.evidence import ledger, manifest
+from control_plane.evidence import ledger, manifest, names
 from control_plane.evidence.canonical import digest, parse
 from control_plane.evidence.errors import Refusal
 from control_plane.evidence.ledger import (
@@ -28,14 +28,21 @@ MANIFEST = "run-manifest"
 
 WITH_EVERYTHING = {
     **CONDITIONS,
-    "sandbox": {
-        "runtime": {"name": "a-runtime", "version": "1.0"},
-        "image_digest": "sha256:" + digest("image"),
-        "isolation_level": "a kernel per cell",
-        "network_policy_sha256": digest("policy"),
+    names.SANDBOX: {
+        names.RUNTIME: {names.NAME: "a-runtime", names.VERSION: "1.0"},
+        names.IMAGE_DIGEST: "sha256:" + digest("image"),
+        names.ISOLATION_LEVEL: "a kernel per cell",
+        names.NETWORK_POLICY_SHA256: digest("policy"),
     },
-    "models": [{"role_class": "builder", "tier": "T2", "model": "m", "effort": "low"}],
-    "harness": {"name": "an-agent", "version": "1.0"},
+    names.MODELS: [
+        {
+            names.ROLE_CLASS: "builder",
+            names.TIER: "T2",
+            names.MODEL: "m",
+            names.EFFORT: "low",
+        }
+    ],
+    names.HARNESS: {names.NAME: "an-agent", names.VERSION: "1.0"},
 }
 WRONG_VALUES = [None, "", " ", -1, True, [], {}, "x\ny", {"not_applicable": ""}]
 
@@ -60,16 +67,16 @@ class SchemaTest(LedgerTest):
                 run = start_run(self.ledger, self.key, RUN, RunKind.RUN)
                 signed = run.finish(conditions, RESULTS_SHA256)
                 self.manifests.append(parse(signed))
-        attribution = {n: 1 if n == "attempt" else "operator-1" for n in ATTRIBUTION}
+        attribution = {n: 1 if n == names.ATTEMPT else "operator-1" for n in ATTRIBUTION}
         self.ledger.append(
             Kind.RUN_REFUSED,
-            {"run_id": RUN, "reasons": [{"reason": "a"}]},
+            {names.RUN_ID: RUN, names.REASONS: [{names.REASON: "a"}]},
             attribution,
         )
 
     def test_real_entries(self):
         entries = self.entries()
-        self.assertEqual(set(BODIES), {entry["kind"] for entry in entries})
+        self.assertEqual(set(BODIES), {entry[names.KIND] for entry in entries})
         for entry in entries:
             self.assertTrue(is_valid(entry, schema(ENTRY)), entry)
 
@@ -82,7 +89,7 @@ class SchemaTest(LedgerTest):
             self.assertTrue(is_valid(document, schema(MANIFEST)), document)
 
     def test_schema_and_code_refuse_the_same_entries(self):
-        for entry in {e["kind"]: e for e in self.entries()}.values():
+        for entry in {e[names.KIND]: e for e in self.entries()}.values():
             self.compare(schema(ENTRY), entry, ledger._check_content)
 
     def test_schema_and_code_refuse_the_same_heads(self):
@@ -134,7 +141,7 @@ class SchemaTest(LedgerTest):
             return value
 
         for path in places(good):
-            if path[0] == "body" and "manifest" in path[:-1]:
+            if path[0] == names.BODY and names.MANIFEST in path[:-1]:
                 continue  # an entry checks only that there is a manifest
             removed = copy.deepcopy(good)
             del at(removed, path[:-1])[path[-1]]

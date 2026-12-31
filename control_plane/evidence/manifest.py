@@ -10,7 +10,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, NoReturn
 
-from control_plane.evidence import fields
+from control_plane.evidence import fields, names
 from control_plane.evidence.canonical import parse_canonical
 from control_plane.evidence.errors import Reason, Refusal
 from control_plane.evidence.ledger import Kind, Ledger, utc_now, utc_text
@@ -32,56 +32,56 @@ class RunKind(StrEnum):
     EVALUATION = "evaluation"
 
 
-_name_and_version = fields.record({"name": fields.text, "version": fields.text})
+_name_and_version = fields.record({names.NAME: fields.text, names.VERSION: fields.text})
 _git_hash = fields.matching(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 _check_manifest = fields.record(
     {
-        "format": fields.one_of([FORMAT]),
-        "run_id": fields.run_label,
-        "kind": fields.one_of(RunKind),
-        "started": fields.utc_time,
-        "ended": fields.utc_time,
-        "factory_setup": fields.record(
+        names.FORMAT: fields.one_of([FORMAT]),
+        names.RUN_ID: fields.run_label,
+        names.KIND: fields.one_of(RunKind),
+        names.STARTED: fields.utc_time,
+        names.ENDED: fields.utc_time,
+        names.FACTORY_SETUP: fields.record(
             {
-                "commit": _git_hash,
-                "tree": _git_hash,
-                "state": fields.one_of([CLEAN, DIRTY]),
+                names.COMMIT: _git_hash,
+                names.TREE: _git_hash,
+                names.STATE: fields.one_of([CLEAN, DIRTY]),
             }
         ),
-        "candidate": fields.or_not_applicable(_name_and_version),
-        "sandbox": fields.record(
+        names.CANDIDATE: fields.or_not_applicable(_name_and_version),
+        names.SANDBOX: fields.record(
             {
-                "runtime": fields.or_not_applicable(_name_and_version),
-                "image_digest": fields.or_not_applicable(
+                names.RUNTIME: fields.or_not_applicable(_name_and_version),
+                names.IMAGE_DIGEST: fields.or_not_applicable(
                     fields.matching(r"sha256:[0-9a-f]{64}")
                 ),
-                "isolation_level": fields.or_not_applicable(fields.text),
-                "network_policy_sha256": fields.or_not_applicable(fields.sha256),
+                names.ISOLATION_LEVEL: fields.or_not_applicable(fields.text),
+                names.NETWORK_POLICY_SHA256: fields.or_not_applicable(fields.sha256),
             }
         ),
-        "models": fields.or_not_applicable(
+        names.MODELS: fields.or_not_applicable(
             fields.list_of(
                 fields.record(
                     {
-                        "role_class": fields.text,
-                        "tier": fields.text,
-                        "model": fields.text,
-                        "effort": fields.or_not_applicable(fields.text),
+                        names.ROLE_CLASS: fields.text,
+                        names.TIER: fields.text,
+                        names.MODEL: fields.text,
+                        names.EFFORT: fields.or_not_applicable(fields.text),
                     }
                 )
             )
         ),
-        "harness": fields.or_not_applicable(_name_and_version),
-        "machine_class": fields.text,
-        "machine": fields.machine_label,
-        "operator": fields.operator_label,
-        "results_sha256": fields.sha256,
-        "ledger_head": fields.record(
+        names.HARNESS: fields.or_not_applicable(_name_and_version),
+        names.MACHINE_CLASS: fields.text,
+        names.MACHINE: fields.machine_label,
+        names.OPERATOR: fields.operator_label,
+        names.RESULTS_SHA256: fields.sha256,
+        names.LEDGER_HEAD: fields.record(
             {
-                "ledger": fields.matching(r"[0-9a-f]{32}"),
-                "seq": fields.count,
-                "hash": fields.sha256,
+                names.LEDGER: fields.matching(r"[0-9a-f]{32}"),
+                names.SEQ: fields.count,
+                names.HASH: fields.sha256,
             }
         ),
     }
@@ -120,18 +120,18 @@ class Run:
             _refuse(self._ledger, self._run_id, [Finding(Reason.COMMIT_CHANGED, "")])
         content = {
             **conditions,
-            "format": FORMAT,
-            "run_id": self._run_id,
-            "kind": str(self._kind),
-            "started": self._started,
-            "ended": utc_text(self._clock()),
-            "factory_setup": {
-                "commit": state.commit,
-                "tree": state.tree,
-                "state": CLEAN,
+            names.FORMAT: FORMAT,
+            names.RUN_ID: self._run_id,
+            names.KIND: str(self._kind),
+            names.STARTED: self._started,
+            names.ENDED: utc_text(self._clock()),
+            names.FACTORY_SETUP: {
+                names.COMMIT: state.commit,
+                names.TREE: state.tree,
+                names.STATE: CLEAN,
             },
-            "results_sha256": results_sha256,
-            "ledger_head": self._ledger.head()._asdict(),
+            names.RESULTS_SHA256: results_sha256,
+            names.LEDGER_HEAD: self._ledger.head()._asdict(),
         }
         try:
             _check_manifest(content, "manifest")
@@ -140,7 +140,7 @@ class Run:
                 self._ledger, self._run_id, [Finding(refusal.reason, refusal.detail)]
             )
         signed = seal(content, self._private_key, Purpose.RUN_MANIFEST)
-        self._ledger.append(Kind.RUN_MANIFEST, {"manifest": parse_canonical(signed)})
+        self._ledger.append(Kind.RUN_MANIFEST, {names.MANIFEST: parse_canonical(signed)})
         return signed
 
 
@@ -152,6 +152,7 @@ def start_run(
     clock: Callable[[], datetime] = utc_now,
 ) -> Run:
     """Starts a run, only if the running code is exactly a commit."""
+    fields.run_label(run_id, names.RUN_ID)  # the ledger could not record a refusal of it
     state = _clean_state(ledger, run_id)
     return Run(ledger, private_key, run_id, kind, clock, state)
 
@@ -163,10 +164,10 @@ def verify_manifest(data: bytes, public_key: Path, repository: Path) -> dict[str
     """
     content = unseal(data, public_key, Purpose.RUN_MANIFEST)
     _check_manifest(content, "manifest")
-    setup = content["factory_setup"]
-    if setup["state"] != CLEAN:
+    setup = content[names.FACTORY_SETUP]
+    if setup[names.STATE] != CLEAN:
         raise Refusal(Reason.TREE_NOT_CLEAN, "the run used uncommitted code")
-    if tree_of_commit(repository, setup["commit"]) != setup["tree"]:
+    if tree_of_commit(repository, setup[names.COMMIT]) != setup[names.TREE]:
         raise Refusal(Reason.TREE_HASH_WRONG, "the commit holds other files")
     return content
 
@@ -185,10 +186,10 @@ def _clean_state(ledger: Ledger, run_id: str) -> TreeState:
 def _refuse(ledger: Ledger, run_id: str, findings: Sequence[Finding]) -> NoReturn:
     """Records why, then raises the first reason."""
     reasons = [
-        {"reason": str(f.reason), **({"path": f.path} if f.path else {})}
+        {names.REASON: str(f.reason), **({names.PATH: f.path} if f.path else {})}
         for f in findings
     ]
-    ledger.append(Kind.RUN_REFUSED, {"run_id": run_id, "reasons": reasons})
+    ledger.append(Kind.RUN_REFUSED, {names.RUN_ID: run_id, names.REASONS: reasons})
     first = findings[0]
     more = f" and {len(findings) - 1} more" if len(findings) > 1 else ""
     raise Refusal(first.reason, f"{first.path}{more}")

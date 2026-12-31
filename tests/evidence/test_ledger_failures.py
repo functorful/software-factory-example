@@ -6,7 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from control_plane.evidence.errors import Reason
+from control_plane.evidence import names
+from control_plane.evidence.errors import Notice, Reason, Refusal
 from control_plane.evidence.ledger import (
     LEDGER_FILE,
     SET_ASIDE_PREFIX,
@@ -19,15 +20,12 @@ from tests.evidence.bad_disks import FullDisk, FullDiskThatKeepsTheRest, Moment
 from tests.evidence.ledger_child import APPEND, CREATE
 from tests.evidence.ledger_support import (
     ENTRIES,
-    RUN_ID,
     LedgerTest,
     refused_run,
 )
 
 LAST = ENTRIES - 1
 STRAY = b'{"half an entry'
-SHA256 = "set_aside_sha256"
-BYTES = "set_aside_bytes"
 
 
 class RecoveryTest(LedgerTest):
@@ -41,10 +39,13 @@ class RecoveryTest(LedgerTest):
     def assert_recovered(self, stray: bytes) -> None:
         verify_ledger(self.place, self.public_key)
         entry = self.entries()[ENTRIES]
-        self.assertEqual(Kind.LEDGER_RECOVERED, entry["kind"])
+        self.assertEqual(Kind.LEDGER_RECOVERED, entry[names.KIND])
         self.assertEqual(
-            {SHA256: hashlib.sha256(stray).hexdigest(), BYTES: len(stray)},
-            entry["body"],
+            {
+                names.SET_ASIDE_SHA256: hashlib.sha256(stray).hexdigest(),
+                names.SET_ASIDE_BYTES: len(stray),
+            },
+            entry[names.BODY],
         )
         self.assertEqual([stray], self.set_aside())
 
@@ -57,7 +58,11 @@ class RecoveryTest(LedgerTest):
 
     def test_sets_aside_a_forged_entry(self):
         forged = self.with_new_hash(
-            {**self.entries()[LAST], "seq": ENTRIES, "prev": self.entries()[LAST]["hash"]}
+            {
+                **self.entries()[LAST],
+                names.SEQ: ENTRIES,
+                names.PREV: self.entries()[LAST][names.HASH],
+            }
         )
         self.write_entries([*self.entries(), forged])
         stray = self.lines()[ENTRIES]
@@ -72,6 +77,39 @@ class RecoveryTest(LedgerTest):
         head = self.ledger.append(Kind.RUN_REFUSED, refused_run(9))
         self.assert_recovered(STRAY)
         self.assertEqual(ENTRIES + 1, head.seq)
+
+    def test_head_put_back_alone(self):
+        """Signed entries must not pass for what a crash left behind."""
+        old_head = self.head_file.read_bytes()
+        for number in (7, 8):
+            self.ledger.append(Kind.RUN_REFUSED, refused_run(number))
+        self.head_file.write_bytes(old_head)
+        lines = self.lines()
+        damaged = [*lines[:ENTRIES], b"damaged\n", *lines[ENTRIES + 1 :]]
+        for stray in (lines, damaged, [*lines, STRAY], [*lines[:-1], STRAY]):
+            self.write_lines(stray)
+            before = self.ledger_file.read_bytes()
+            for write in (self.open, self.append_one):
+                refusal = self.assert_refused(Reason.ENTRIES_AFTER_HEAD, write)
+                self.assertEqual(ENTRIES, refusal.entry)
+            self.assertEqual(before, self.ledger_file.read_bytes())
+            self.assertEqual([], self.set_aside())
+
+    def test_head_put_back_by_one_entry_leaves_a_notice(self):
+        """Looks the same as a crash, so it is set aside, but never silently."""
+        old_head = self.head_file.read_bytes()
+        self.append_one()
+        self.head_file.write_bytes(old_head)
+        stray = self.lines()[ENTRIES]
+        self.append_one()
+        self.assert_recovered(stray)
+        self.assertEqual(
+            ((ENTRIES, Notice.ENTRIES_SET_ASIDE),),
+            verify_ledger(self.place, self.public_key).notices,
+        )
+
+    def append_one(self) -> None:
+        self.ledger.append(Kind.RUN_REFUSED, refused_run(9))
 
     def test_never_repairs_other_damage(self):
         lines = self.lines()
@@ -104,6 +142,33 @@ class RecoveryTest(LedgerTest):
             Reason.KEY_UNUSABLE, self.ledger.append, Kind.RUN_REFUSED, refused_run(9)
         )
         verify_ledger(self.place, self.public_key)
+
+
+class CreateFailsTest(LedgerTest):
+    """Whatever goes wrong, no half-made ledger stays behind."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.new = self.folder / "new" / "ledger"
+        self.new.parent.mkdir()
+
+    def test_key_that_cannot_sign(self):
+        self.key.write_text("no key")
+        self.assert_refused(Reason.KEY_UNUSABLE, self.create, self.new)
+        self.assertEqual([], list(self.new.parent.iterdir()))
+
+    def test_full_disk_at_each_step(self):
+        for step in itertools.count(1):
+            disk = FullDisk(step, Moment.BEFORE)
+            try:
+                self.create(self.new, disk=disk)
+            except Refusal as refusal:
+                self.assertEqual(Reason.WRITE_FAILED, refusal.reason)
+            if self.new.exists():
+                verify_ledger(self.new, self.public_key)
+                self.assertGreater(step, 6)
+                return
+            self.assertEqual([], list(self.new.parent.iterdir()), step)
 
 
 class FullDiskTest(LedgerTest):
@@ -172,7 +237,7 @@ class OtherProgramTest(LedgerTest):
             self.create(self.place)
         self.open().append(Kind.RUN_REFUSED, refused_run(9))
         verify_ledger(self.place, self.public_key)
-        found = [e["body"].get(RUN_ID) for e in self.entries()]
+        found = [e[names.BODY].get(names.RUN_ID) for e in self.entries()]
         self.assertEqual(told_safe, [run for run in told_safe if run in found])
 
     def test_killed_while_appending(self):
@@ -207,7 +272,7 @@ class OtherProgramTest(LedgerTest):
         self.assertEqual([0, 0], [p.returncode for p in programs])
         report = verify_ledger(self.place, self.public_key)
         self.assertEqual(LAST + 2 * each, report.head.seq)
-        found = [e["body"].get(RUN_ID) for e in self.entries()][ENTRIES:]
+        found = [e[names.BODY].get(names.RUN_ID) for e in self.entries()][ENTRIES:]
         self.assertCountEqual(told_safe, found)
         self.assertEqual(2 * each, len(told_safe))
         self.assertNotEqual(found, sorted(found), "they never took turns")

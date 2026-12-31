@@ -75,6 +75,7 @@ def _simple(is_good: Callable[[Any], Any]) -> Check:
 
 
 text = _simple(lambda value: isinstance(value, str) and value.strip() != "")
+file_name = _simple(lambda value: isinstance(value, str) and value != "")
 count = _simple(
     lambda value: isinstance(value, int) and not isinstance(value, bool) and value >= 0
 )
