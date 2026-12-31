@@ -97,7 +97,10 @@ class Session:
 
     def serve(self, connection: socket.socket) -> None:
         """One request of this cell."""
-        status, answer = self._answer(connection)
+        try:
+            status, answer = self._answer(connection)
+        except wire.NothingSaid:
+            return
         wire.send_json(connection, status, answer)
         wire.finish(connection)
 

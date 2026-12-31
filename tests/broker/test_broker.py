@@ -81,6 +81,7 @@ class BrokerTest(DoorTest):
 
     def test_larger_than_the_request_allows(self):
         self.assert_answer(BrokerReason.BUDGET_EXCEEDED, self.ask(max_bytes=1))
+        self.assert_answer(BrokerReason.BUDGET_EXCEEDED, self.ask(max_tokens=1))
 
     def test_the_same_thing_without_end(self):
         for _ in range(MOST):

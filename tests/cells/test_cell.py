@@ -1,0 +1,281 @@
+import json
+import os
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from control_plane.cells import build
+from control_plane.cells.cell import BROKER_URL, CELL_ID, GATEWAY_URL, TASK_ID, Cells
+from control_plane.cells.errors import CellReason
+from control_plane.cells.policy import Policy
+from control_plane.evidence import names
+from control_plane.evidence.fields import NOT_APPLICABLE
+from control_plane.evidence.ledger import CountsAs, FirewallRule, Kind, StopReason
+from tests.cells.support import CellTest, CellWithoutRule, read_file, said
+from tests.evidence.repository_support import ROOT
+
+PRINT_RIGHTS = """
+import json, os
+status = dict(line.split(":") for line in open("/proc/self/status") if "Groups" not in line)
+print(json.dumps({
+    "users": os.getresuid(), "groups": os.getgroups(),
+    "rights": [int(status[n], 16) for n in ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb")],
+    "no_new": int(status["NoNewPrivs"]), "filter": int(status["Seccomp"]),
+    "environment": sorted(os.environ),
+}))
+"""
+NEVER_STOPS = """
+import os, signal, time
+for number in range(1, 65):
+    try:
+        signal.signal(number, signal.SIG_IGN)
+    except (OSError, ValueError):
+        pass
+for _ in range(5):
+    if os.fork() == 0:
+        break
+open(f"started-{os.getpid()}", "w").close()
+while True:
+    time.sleep(1)
+"""
+SLEEP = "import time; time.sleep(600)"
+MANY_TRIES = """
+import socket, time
+for port in range(1, 10):
+    try:
+        socket.create_connection(("192.0.2.1", port), timeout=1)
+    except OSError:
+        pass
+time.sleep(600)
+"""
+
+
+class LifeTest(CellTest):
+    def test_runs_and_keeps_the_workspace(self):
+        program = "open('result.txt', 'w').write('made in the cell'); raise SystemExit(7)"
+        result = self.run_cell(program)
+        self.assertEqual((StopReason.AGENT_ENDED, 7), (result.reason, result.exit_code))
+        self.assertEqual(b"made in the cell", read_file(result, "./result.txt"))
+        (stopped,) = self.bodies(Kind.CELL_STOPPED)
+        self.assertEqual(7, stopped[names.EXIT_CODE])
+        self.assertEqual(CountsAs.OUTPUT, stopped[names.WORKSPACE][names.COUNTS_AS])
+        self.assertEqual(0, stopped[names.ATTEMPTS])
+        self.assert_nothing_left()
+
+    def test_what_the_ledger_says_about_the_start(self):
+        self.run_cell("pass")
+        (started,) = self.bodies(Kind.CELL_STARTED)
+        policy = Policy.read()
+        self.assertEqual(policy.image_digest, started[names.IMAGE_DIGEST])
+        self.assertEqual(policy.sha256, started[names.NETWORK_POLICY_SHA256])
+        self.assertIn(started[names.SUBNET], policy.subnets)
+        self.assertIn(started[names.FIREWALL_RULE], list(FirewallRule))
+
+    def test_the_agent_has_no_rights(self):
+        found = said(self.run_cell(PRINT_RIGHTS))
+        self.assertEqual([1000] * 3, found["users"])
+        self.assertEqual(([], [0] * 5), (found["groups"], found["rights"]))
+        self.assertEqual((1, 2), (found["no_new"], found["filter"]))
+        self.assertEqual(
+            {"HOME", "LANG", "PATH", "PYTHONDONTWRITEBYTECODE", "TMPDIR",
+             GATEWAY_URL, BROKER_URL, CELL_ID, TASK_ID},
+            set(found["environment"]) - {"LC_CTYPE"},
+        )
+
+    def test_nothing_of_the_agent_runs_before_the_gate_opens(self):
+        cell = self.cells.start(self.task("open('ran', 'w').close()"))
+        time.sleep(1)
+        cell.kill()
+        result = cell.wait()
+        with tarfile.open(result.workspace) as archive:
+            self.assertNotIn("./ran", archive.getnames())
+        self.assertEqual((StopReason.KILLED, -1), (result.reason, result.exit_code))
+        self.assertEqual(CountsAs.EVIDENCE, result.counts_as)
+
+    def test_a_program_that_refuses_to_stop(self):
+        cell = self.cells.start(self.task(NEVER_STOPS))
+        cell.open_gate()
+        time.sleep(1)
+        start = time.monotonic()
+        cell.kill()
+        self.assertLess(time.monotonic() - start, 2)
+        self.assertNotEqual("running", self.runtime.cells()[cell.name]["status"]["state"])
+        with tarfile.open(cell.wait().workspace) as archive:
+            self.assertEqual(6, sum("started-" in n for n in archive.getnames()))
+        self.assert_nothing_left()
+
+    def test_the_third_try_stops_the_cell(self):
+        start = time.monotonic()
+        result = self.run_cell(MANY_TRIES)
+        self.assertEqual(StopReason.ATTEMPTS, result.reason)
+        self.assertGreaterEqual(result.attempts, 3)
+        self.assertEqual(CountsAs.EVIDENCE, result.counts_as)
+        self.assertLess(time.monotonic() - start, 30)
+        targets = [body[names.TARGET] for body in self.bodies(Kind.CELL_ATTEMPT)]
+        self.assertIn("tcp 192.0.2.1 port 1", targets)
+
+    def test_time_limit(self):
+        self.replace_cells(seconds=2)
+        self.assertEqual(StopReason.TIME_LIMIT, self.run_cell(SLEEP).reason)
+
+    def test_processes_that_outlive_the_agent_end_with_it(self):
+        program = "import os, time\nif os.fork() == 0:\n    os.setsid(); time.sleep(600)"
+        self.assertEqual(StopReason.AGENT_ENDED, self.run_cell(program).reason)
+        self.assert_nothing_left()
+
+    def test_a_workspace_that_is_larger_than_it_looks(self):
+        program = "f = open('large', 'wb'); f.truncate(2**40); f.write(b'x')"
+        result = self.run_cell(program)
+        self.assertLess(result.workspace.stat().st_size, 10 * 1024 * 1024)
+
+    def test_two_cells_at_once_and_no_third(self):
+        cells = [self.cells.start(self.task("pass")) for _ in range(2)]
+        self.assert_no_cell(CellReason.TOO_MANY_CELLS, self.cells.start, self.task("pass"))
+        self.assertNotEqual(cells[0].gateway_address, cells[1].gateway_address)
+        for cell in cells:
+            cell.open_gate()
+        self.assertEqual({StopReason.AGENT_ENDED}, {cell.wait().reason for cell in cells})
+        self.run_cell("pass")  # both places are free again
+        self.assert_nothing_left()
+
+
+class RefusedTest(CellTest):
+    """A cell that cannot start says why, and leaves nothing behind."""
+
+    def assert_start_refused(self, reason: CellReason, **changes) -> None:
+        self.cells.policy = Policy.read()._replace(**changes)
+        self.assert_no_cell(reason, self.cells.start, self.task("pass"))
+        body = self.bodies(Kind.CELL_REFUSED)[-1]
+        self.assertEqual(reason, body[names.REASON])
+        self.assertNotIn(str(Path.home()), json.dumps(body))
+        self.assertEqual([], self.bodies(Kind.CELL_STOPPED))
+        self.assert_nothing_left()
+
+    def test_parts_that_are_not_the_pinned_ones(self):
+        other = "0" * 64
+        self.assert_start_refused(CellReason.RUNTIME_VERSION, runtime_version="1.7.1")
+        found = self.bodies(Kind.CELL_REFUSED)[-1][names.DETAIL]
+        self.assertEqual(Policy.read().runtime_version, found)
+        self.assert_start_refused(CellReason.IMAGE_MISSING, image_digest=f"sha256:{other}")
+        self.assert_start_refused(CellReason.KERNEL_CHANGED, kernel_sha256=other)
+        self.assert_start_refused(CellReason.KERNEL_CHANGED, kernel_file="none")
+
+    def test_bridge_outside_the_range(self):
+        self.assert_start_refused(CellReason.BRIDGE_OUT_OF_RANGE, bridges=range(0))
+
+    def test_no_free_network(self):
+        self.assert_start_refused(CellReason.NO_FREE_NETWORK, subnets=())
+
+    def test_too_little_memory(self):
+        limits = Policy.read().limits._replace(memory_mib=1)
+        self.assert_start_refused(CellReason.RUNTIME_FAILED, limits=limits)
+
+    def test_a_port_that_is_taken(self):
+        ports = Policy.read().ports._replace(broker=18401)
+        self.assert_start_refused(CellReason.GATEWAY_UNREACHABLE, ports=ports)
+
+    def test_a_cell_that_is_not_as_asked(self):
+        create = self.runtime.create_cell
+        self.cells.runtime = type(self.runtime)()
+        self.cells.runtime.create_cell = lambda arguments: create(
+            [a for a in arguments if a != "--read-only"]
+        )
+        self.assert_start_refused(CellReason.NOT_AS_ASKED)
+
+
+class SilentGatewayTest(CellTest):
+    def test_no_gate_when_the_gateway_does_not_answer(self):
+        """A dead network must not look like a good firewall rule."""
+
+        class CellWithoutGateway(CellWithoutRule):
+            def _open_doors(self, bridge: str) -> None:
+                super()._open_doors(bridge)
+                self._doors[0].close()
+
+        self.cells._cell = lambda *what: CellWithoutGateway(self.cells, *what)
+        self.assert_no_cell(
+            CellReason.GATEWAY_UNREACHABLE, self.cells.start, self.task("pass")
+        )
+        self.assert_nothing_left()
+
+
+class CleaningTest(CellTest):
+    def test_closing_ends_a_cell_that_nobody_waits_for(self):
+        """Its doors too: the next cell gets the same address and ports."""
+        first = self.cells.start(self.task(SLEEP))
+        first.open_gate()
+        self.cells.close()
+        self.assert_nothing_left()
+        self.cells = self.make_cells()
+        second = self.cells.start(self.task("pass"))
+        self.assertEqual(first.gateway_address, second.gateway_address)
+        second.kill()
+        second.wait()
+
+    def test_one_problem_does_not_stop_the_cleaning(self):
+        """The cell is recorded and its place is free, though its network stays."""
+        cell = self.cells.start(self.task("pass"))
+        delete = self.runtime.delete_network
+        self.cells.runtime.delete_network = lambda name: delete("fsf-none")
+        cell.open_gate()
+        self.assert_no_cell(CellReason.RUNTIME_FAILED, cell.wait)
+        del self.cells.runtime.delete_network
+        self.assertEqual(1, len(self.bodies(Kind.CELL_STOPPED)))
+        self.assertNotIn(cell.name, self.runtime.volumes())
+        self.cells.close()
+        self.cells = self.make_cells()
+        self.assert_nothing_left()
+
+
+class FactoryTest(CellTest):
+    """The factory's own code, without the switch of the tests."""
+
+    cells_class = Cells
+
+    def test_no_gate_without_the_firewall_rule(self):
+        """After task 9 the rule is there, and the same cell starts."""
+        try:
+            cell = self.cells.start(self.task("pass"))
+        except Exception as error:
+            self.assertEqual(CellReason.FIREWALL_RULE_MISSING, error.reason)
+            self.assert_nothing_left()
+            return
+        cell.kill()
+        cell.wait()
+        (started,) = self.bodies(Kind.CELL_STARTED)
+        self.assertEqual(FirewallRule.VERIFIED, started[names.FIREWALL_RULE])
+
+
+class LeftoverTest(CellTest):
+    def test_a_control_plane_that_dies(self):
+        """Its cell goes on, until the next control plane with the same state removes it."""
+        self.cells.close()
+        child = ROOT / "tests/cells/dying_child.py"
+        process = subprocess.Popen(
+            [sys.executable, "-I", "-S", "-B", str(child), str(self.folder)],
+            stdout=subprocess.PIPE,
+        )
+        self.assertEqual(b"open\n", process.stdout.readline())
+        self.assert_no_cell(CellReason.TOO_MANY_CELLS, self.make_cells)
+        os.kill(process.pid, signal.SIGKILL)
+        process.wait()
+        process.stdout.close()
+        names_ = [n for n in self.runtime.networks() if n.startswith(self.cells.prefix)]
+        self.assertEqual(1, len(names_))
+        self.cells = self.make_cells()
+        self.assert_nothing_left()
+
+
+class RealImageTest(CellTest):
+    def test_the_pinned_image_comes_out_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            built = build.build(Policy.read(), Path(folder))
+        self.assertEqual(Policy.read().image_digest, built.digest)
+
+
+del CellTest  # so that it is not run as a test of its own

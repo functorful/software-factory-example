@@ -5,11 +5,12 @@ cell sends questions here.
 """
 
 import socket
+import struct
 import threading
 
 from control_plane.evidence.ledger import Source
 from control_plane.wire.http import Deadline
-from control_plane.wire.listen import Listener, Visitor, tie_to_bridge
+from control_plane.wire.listen import Listener, Visitor
 
 LOOKED_UP = "name-looked-up"
 NO_QUESTION = "not a question"
@@ -18,6 +19,8 @@ _HEAD = 12
 _MOST_NAME = 255
 _SECONDS = 5
 _MOST_KNOWN = 10_000
+_IP_PKTINFO = 26  # macOS: where a packet came in
+_PACKET_INFO = struct.Struct("I4s4s")  # the interface, and two addresses
 
 
 class NameServer:
@@ -25,6 +28,7 @@ class NameServer:
         self, address: str, port: int, bridge: str, sender: str, visitor: Visitor
     ) -> None:
         self._sender = sender
+        self._bridge = socket.if_nametoindex(bridge)
         self._visitor = visitor
         self._known: set[str] = set()
         self._lock = threading.Lock()
@@ -32,7 +36,7 @@ class NameServer:
         self.port = self._door.port
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
-            tie_to_bridge(self._socket, bridge)
+            self._socket.setsockopt(socket.IPPROTO_IP, _IP_PKTINFO, 1)
             self._socket.bind((address, self.port))
         except OSError:
             self.close()
@@ -48,12 +52,19 @@ class NameServer:
         self._socket.close()
 
     def _listen(self) -> None:
+        """Looks at each packet, because tying the socket does not keep others out."""
+        room = socket.CMSG_SPACE(_PACKET_INFO.size)
         while True:
             try:
-                data, (address, _) = self._socket.recvfrom(65536)
+                data, extra, _, sender = self._socket.recvmsg(65536, room)
             except OSError:
                 return  # closed
-            if address == self._sender:
+            came_in = [
+                _PACKET_INFO.unpack(value)[0]
+                for level, kind, value in extra
+                if (level, kind) == (socket.IPPROTO_IP, _IP_PKTINFO)
+            ]
+            if came_in == [self._bridge] and sender[0] == self._sender:
                 self._log(data)
 
     def _serve(self, connection: socket.socket) -> None:

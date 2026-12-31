@@ -12,6 +12,7 @@ reach. The answers are JSON lines on the standard output, which only this progra
 If the control plane goes away, the input ends, and so does the cell.
 """
 
+import errno
 import json
 import os
 import select
@@ -34,6 +35,7 @@ GUARD_USER = 999
 AGENT_USER = 1000
 WORKSPACE = "/workspace"
 AGENT_LOG = "agent.log"
+FOR_AGENT = "FACTORY_"  # variables with this start are passed on
 PROBE_SECONDS = 1.0
 MOST_PER_LINE = 200
 GATHER_SECONDS = 0.05
@@ -49,8 +51,8 @@ def main(arguments: list[str]) -> int:
 
     _say("waiting")
     _, port, *addresses = _expect(orders, "probe")
-    reached = [a for a in addresses if _reaches(a, int(port))]
-    _say("probed", reached=reached, gateway=_reaches(gateway, gateway_port))
+    reached = _reached([(address, int(port)) for address in addresses])
+    _say("probed", reached=reached, gateway=bool(_reached([(gateway, gateway_port)])))
 
     _expect(orders, "guard")
     logs = [netfilter.Log(), Refusals()]
@@ -96,6 +98,7 @@ def _become_agent(waits: int, command: list[str]) -> NoReturn:
     environment = {
         "PATH": os.environ["PATH"], "LANG": "C.UTF-8", "HOME": WORKSPACE,
         "TMPDIR": "/scratch", "PYTHONDONTWRITEBYTECODE": "1",
+        **{name: value for name, value in os.environ.items() if name.startswith(FOR_AGENT)},
     }
     os.execvpe(command[0], command, environment)
 
@@ -150,18 +153,27 @@ def _report(logs: list[netfilter.Log | Refusals]) -> None:
         _say("blocked", items=items, more=more, lost=lost)
 
 
-def _reaches(address: str, port: int) -> bool:
-    family = socket.AF_INET6 if ":" in address else socket.AF_INET
-    with socket.socket(family, socket.SOCK_STREAM) as probe:
-        probe.settimeout(PROBE_SECONDS)
+def _reached(targets: list[tuple[str, int]]) -> list[str]:
+    """The addresses that accept a connection. All are tried at the same time."""
+    waiting, reached = {}, []
+    for address, port in targets:
+        family = socket.AF_INET6 if ":" in address else socket.AF_INET
+        probe = socket.socket(family, socket.SOCK_STREAM)
+        probe.setblocking(False)
         target = (address, port)
         if address.startswith("fe80:"):
             target = (address, port, 0, socket.if_nametoindex("eth0"))
-        try:
-            probe.connect(target)
-        except OSError:
-            return False
-    return True
+        if probe.connect_ex(target) in (0, errno.EINPROGRESS):
+            waiting[probe] = address
+    end = time.monotonic() + PROBE_SECONDS
+    while waiting and (left := end - time.monotonic()) > 0:
+        _, ready, _ = select.select([], list(waiting), [], left)
+        for probe in ready:
+            address = waiting.pop(probe)
+            if probe.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR) == 0:
+                reached.append(address)
+            probe.close()
+    return reached
 
 
 def _orders() -> Iterator[list[str]]:

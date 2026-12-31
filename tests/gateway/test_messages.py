@@ -117,6 +117,14 @@ class RequestTest(unittest.TestCase):
     def test_a_tool_in_the_cell_cannot_be_called_from_the_provider(self):
         tool = {**CUSTOM_TOOL, "allowed_callers": ["code_execution_20260521"]}
         self.assert_refused(DoorReason.FIELD_INVALID, check, tools=[tool])
+        use = {"type": "tool_use", "id": "t", "name": "run_tests", "input": {}}
+        for caller, allowed in (("direct", True), ("code_execution_20260521", False)):
+            block = {**use, "caller": {"type": caller}}
+            said = {"messages": [{"role": "assistant", "content": [block]}]}
+            if allowed:
+                check(**said)
+            else:
+                self.assert_refused(DoorReason.FIELD_INVALID, check, **said)
 
     def test_refuses_other_models(self):
         for model in ("claude-opus-5-6", MODEL.upper(), MODEL + " ", "", 1, None, [MODEL]):

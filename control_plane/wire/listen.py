@@ -22,7 +22,10 @@ class Visitor(NamedTuple):
 
 
 def tie_to_bridge(door: socket.socket, bridge: str) -> None:
-    """Only packets that came in there arrive. A sender's address can be forged."""
+    """No connection comes about over another interface: the answers cannot get there.
+
+    This is for TCP. A UDP socket still hears packets that came in elsewhere.
+    """
     door.setsockopt(socket.IPPROTO_IP, _IP_BOUND_IF, socket.if_nametoindex(bridge))
 
 
@@ -40,6 +43,9 @@ class Listener:
         self._sender = sender
         self._serve = serve
         self._free = threading.BoundedSemaphore(_MOST_AT_ONCE)
+        self._inside: set[socket.socket] = set()
+        self._closed = False
+        self._lock = threading.Lock()
         self._door = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             self._door.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -53,11 +59,18 @@ class Listener:
         threading.Thread(target=self._accept, daemon=True).start()
 
     def close(self) -> None:
-        """Nobody new comes in. Who is inside is served to the end."""
-        try:
-            self._door.shutdown(socket.SHUT_RDWR)
-        except OSError:
-            pass  # not connected, which is normal for a door
+        """Nobody new comes in, and who is inside is cut off.
+
+        A cell that was killed says no goodbye. Without this, the other side would go on
+        sending to it and believe that it is still there.
+        """
+        with self._lock:
+            self._closed = True
+            for connection in (self._door, *self._inside):
+                try:
+                    connection.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass  # not connected, which is normal for a door
         self._door.close()
 
     def _accept(self) -> None:
@@ -74,7 +87,15 @@ class Listener:
     def _run(self, connection: socket.socket) -> None:
         try:
             with connection:
-                self._serve(connection)
+                with self._lock:
+                    if self._closed:
+                        return
+                    self._inside.add(connection)
+                try:
+                    self._serve(connection)
+                finally:
+                    with self._lock:
+                        self._inside.discard(connection)
         except OSError:
             pass  # the cell went away
         finally:

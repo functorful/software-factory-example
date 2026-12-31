@@ -37,6 +37,10 @@ class Head(NamedTuple):
     rest: bytes  # what came after it
 
 
+class NothingSaid(Exception):
+    """Someone opened a connection and closed it. The probe of the control plane does."""
+
+
 class Deadline:
     """One moment for everything, so that small steps cannot add up."""
 
@@ -55,7 +59,12 @@ def read_head(connection: socket.socket, limits: Limits, deadline: Deadline) -> 
     while _END_OF_HEAD not in data:
         if len(data) >= limits.head_bytes:
             raise DoorRefusal(DoorReason.TOO_LARGE, "head")
-        data += _receive(connection, limits.head_bytes, deadline)
+        try:
+            data += _receive(connection, limits.head_bytes, deadline)
+        except _Ended:
+            if not data:
+                raise NothingSaid from None
+            raise
     head, _, rest = data.partition(_END_OF_HEAD)
     if len(head) > limits.head_bytes:
         raise DoorRefusal(DoorReason.TOO_LARGE, "head")
@@ -127,6 +136,11 @@ def finish(connection: socket.socket) -> None:
         pass  # it is gone already
 
 
+class _Ended(DoorRefusal):
+    def __init__(self) -> None:
+        super().__init__(DoorReason.NOT_HTTP, "it ended too early")
+
+
 def _receive(connection: socket.socket, most: int, deadline: Deadline) -> bytes:
     connection.settimeout(deadline.left())
     try:
@@ -134,7 +148,7 @@ def _receive(connection: socket.socket, most: int, deadline: Deadline) -> bytes:
     except TimeoutError:
         raise DoorRefusal(DoorReason.TIME_LIMIT) from None
     if not data:
-        raise DoorRefusal(DoorReason.NOT_HTTP, "it ended too early")
+        raise _Ended
     return data
 
 

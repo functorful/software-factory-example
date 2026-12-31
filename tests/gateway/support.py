@@ -105,7 +105,7 @@ def _unchunk(data: bytes) -> bytes:
         size, _, data = data.partition(b"\r\n")
         length = int(size or b"0", 16)
         if length == 0:
-            return result + b""
+            return result + (b"[more after the end]" if data.strip() else b"")
         result, data = result + data[:length], data[length + 2 :]
     return result + b"[cut]"
 

@@ -97,6 +97,8 @@ class Gateway:
             self._running += 1
         try:
             self._serve(visitor, connection)
+        except wire.NothingSaid:
+            return
         finally:
             with self._changed:
                 self._running -= 1

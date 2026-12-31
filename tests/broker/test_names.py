@@ -59,6 +59,16 @@ class NameServerTest(DoorTest):
         target = self.wait_for(lambda: self.tried)[0].target
         self.assertTrue(target.isprintable() and target.isascii(), target)
 
+    def test_hears_only_its_own_interface(self):
+        other = next(name for _, name in socket.if_nameindex() if name != LOOPBACK)
+        server = NameServer(HOME, 0, other, HOME, self.visitor)
+        self.addCleanup(server.close)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+            client.sendto(question(NAME.encode()), (HOME, server.port))
+        self.ask(question(OTHER_NAME.encode()))
+        self.wait_for(lambda: self.tried)
+        self.assertEqual([OTHER_NAME], [t.target for t in self.tried])
+
     def test_another_sender(self):
         server = NameServer(HOME, 0, LOOPBACK, "127.0.0.2", self.visitor)
         self.addCleanup(server.close)

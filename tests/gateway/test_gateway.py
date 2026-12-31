@@ -1,5 +1,6 @@
 import json
 import socket
+import ssl
 import threading
 import time
 from pathlib import Path
@@ -26,7 +27,10 @@ CELL_KEY = "key-from-the-cell"
 VERSION = "2026-10-21"
 TARGET = "/v1/messages"
 HEADERS = {"content-type": "application/json", "anthropic-version": VERSION}
-LIMITS = Limits(head_bytes=8192, body_bytes=100_000, request_seconds=1, seconds=15)
+LIMITS = Limits(
+    head_bytes=8192, body_bytes=100_000, answer_bytes=100_000, request_seconds=1, seconds=15
+)
+AFTER_THE_END = b"[more after the end]"
 OTHER_CELL = "127.0.0.2"
 
 
@@ -237,6 +241,7 @@ class RefusedTest(GatewayTest):
             ("transfer-encoding: chunked\r\n", DoorReason.LENGTH_UNCLEAR),
             ("content-length: +2\r\n", DoorReason.LENGTH_UNCLEAR),
             ("content-length: 2, 2\r\n", DoorReason.LENGTH_UNCLEAR),
+            ("content-length: 1\r\n", DoorReason.LENGTH_UNCLEAR),
             ("", DoorReason.LENGTH_UNCLEAR),
         ):
             self.assert_reply(reason, self.raw((head + lines + "\r\n{}").encode()))
@@ -256,6 +261,8 @@ class RefusedTest(GatewayTest):
         head = f"POST {TARGET} HTTP/1.1\r\nhost: {HOME}:{self.door.port}\r\n"
         large = f"content-length: {LIMITS.body_bytes + 1}\r\n\r\n"
         self.assert_reply(DoorReason.TOO_LARGE, self.raw((head + large).encode()))
+        without_end = head + "x: " + "x" * 2 * LIMITS.head_bytes
+        self.assert_reply(DoorReason.TOO_LARGE, self.raw(without_end.encode()))
 
     def test_never_ends_or_one_byte_at_a_time(self):
         whole = post(TARGET, json.dumps(REQUEST).encode(), HEADERS, self.door.port)
@@ -272,6 +279,11 @@ class RefusedTest(GatewayTest):
                 pass
         self.assertLess(time.monotonic() - start, 4 * LIMITS.request_seconds)
         self.assertEqual([], self.provider.requests)
+
+    def test_a_connection_without_a_word_is_no_try(self):
+        socket.create_connection((HOME, self.door.port), timeout=5).close()
+        self.ask({**REQUEST, "model": "other"})
+        self.assertEqual([], self.tried)
 
     def test_another_sender(self):
         """The address of another cell, and nothing is read from it."""
@@ -307,6 +319,7 @@ class AnswerTest(GatewayTest):
         self.assertNotIn(b"server_tool_use", reply.body)
         self.assertNotIn(b"message_stop", reply.body)
         self.assertIn(DoorReason.PROVIDER_TOOL_USED.encode(), reply.body)
+        self.assertNotIn(AFTER_THE_END, reply.body)
         call = self.call()
         self.assertEqual((CallStatus.ENDED, USAGE), (call[names.STATUS], call[names.USAGE]))
 
@@ -326,12 +339,16 @@ class AnswerTest(GatewayTest):
         self.assertTrue(self.provider.sent_all.is_set())
 
     def test_answers_nobody_understands(self):
-        for parts, content_type in (
-            ([b"not json"], ""), ([b"<html>"], "text/html"), ([b"[]"], ""),
-            ([b"x" * (LIMITS.answer_bytes + 1)], ""),
+        long = json.dumps({**MESSAGE, "id": "x" * LIMITS.answer_bytes}).encode()
+        for part, content_type, reason in (
+            (b"not json", "", DoorReason.ANSWER_NOT_UNDERSTOOD),
+            (json.dumps(MESSAGE).encode(), "text/html", DoorReason.ANSWER_NOT_UNDERSTOOD),
+            (b"[]", "", DoorReason.ANSWER_NOT_UNDERSTOOD),
+            (long, "", DoorReason.PROVIDER_FAILED),
         ):
-            self.provider.parts, self.provider.content_type = parts, content_type
-            self.assertGreaterEqual(self.ask().status, 500)
+            self.provider.parts, self.provider.content_type = [part], content_type
+            reply = self.ask()
+            self.assertEqual((502, reason), (reply.status, reply.reason))
         self.provider.content_type = ""
         self.provider.parts = [as_stream(EVENTS[:3])]
         self.assertNotIn(STOP["type"].encode(), self.ask({**REQUEST, "stream": True}).body)
@@ -340,7 +357,9 @@ class AnswerTest(GatewayTest):
 
     def test_a_provider_that_sends_elsewhere(self):
         self.provider.status = 307
-        self.assertGreaterEqual(self.ask().status, 500)
+        error = {"type": "error", "error": {"type": "moved", "message": "elsewhere"}}
+        self.provider.parts = [json.dumps(error).encode()]
+        self.assertEqual(DoorReason.PROVIDER_FAILED, self.ask().reason)
         self.assertEqual(1, len(self.provider.requests))
 
     def test_no_provider(self):
@@ -353,6 +372,21 @@ class ProviderTest(DoorTest):
     def test_plain_traffic_only_to_this_machine(self):
         self.assertEqual(HOME, Target.on_this_machine(1).host)
         self.assertTrue(Target("factory-test.invalid").encrypted)
+
+    def test_the_certificate_and_its_name_are_checked(self):
+        """Looks at the settings, because a real try needs a key and a certificate."""
+        context = Target("factory-test.invalid").connect(1)._context
+        self.assertEqual((ssl.CERT_REQUIRED, True), (context.verify_mode, context.check_hostname))
+
+
+class BridgeTest(DoorTest):
+    def test_a_door_hears_only_its_own_interface(self):
+        """Tied to another one, it does not even hear its own address."""
+        other = next(name for _, name in socket.if_nameindex() if name != LOOPBACK)
+        door = Listener(HOME, 0, other, HOME, lambda connection: None)
+        self.addCleanup(door.close)
+        with self.assertRaises(OSError):
+            socket.create_connection((HOME, door.port), timeout=0.5)
 
 
 def read_rest(connection: socket.socket) -> bytes:
