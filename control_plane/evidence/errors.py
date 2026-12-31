@@ -56,6 +56,9 @@ class Reason(StrEnum):
     CONTENT_DIFFERS = "content-differs"
     CODE_NOT_IN_COMMIT = "code-not-in-commit"
     COMMIT_UNKNOWN = "commit-unknown"
+    COMMIT_CHANGED = "commit-changed"
+    TREE_NOT_CLEAN = "tree-not-clean"
+    TREE_HASH_WRONG = "tree-hash-wrong"
 
 
 class Notice(StrEnum):

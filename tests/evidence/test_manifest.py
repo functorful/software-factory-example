@@ -1,0 +1,264 @@
+import copy
+import subprocess
+from collections.abc import Iterator
+from unittest import mock
+
+from control_plane.evidence import manifest
+from control_plane.evidence.canonical import canonical, parse
+from control_plane.evidence.errors import Reason
+from control_plane.evidence.fields import NOT_APPLICABLE
+from control_plane.evidence.ledger import (
+    LEDGER_FILE,
+    Kind,
+    Ledger,
+    verify_ledger,
+)
+from control_plane.evidence.manifest import (
+    CLEAN,
+    DIRTY,
+    FORMAT,
+    RunKind,
+    start_run,
+    verify_manifest,
+)
+from control_plane.evidence.signing import CONTENT, Purpose, seal
+from control_plane.evidence.worktree import TreeState
+from tests.evidence.record_run import CONDITIONS, MACHINE, RESULTS_SHA256, RUN
+from tests.evidence.repository_support import CODE_FILE, Repository, run_python
+from tests.evidence.support import EvidenceTest, make_key, public
+
+RECORD_RUN = "tests/evidence/record_run.py"
+SETUP = "factory_setup"
+CHANGED = "changed"
+
+
+class ManifestTest(EvidenceTest):
+    def setUp(self) -> None:
+        super().setUp()
+        self.key = make_key(self.folder)
+        self.public_key = public(self.key)
+        self.place = self.folder / "ledger"
+        self.manifest = self.folder / "manifest.json"
+        self.repository = Repository.with_code(self.folder / "repository")
+
+    def record_run(self, command: str = "", script=None, cwd=None, **environment):
+        """A run in a program of its own, with the code of the scratch repository."""
+        return run_python(
+            script or self.repository.folder / RECORD_RUN,
+            self.place, self.key, self.manifest, *([command] if command else []),
+            cwd=cwd or self.repository.folder, environment=environment,
+        )
+
+    def verify(self, data: bytes, repository: Repository | None = None):
+        repository = repository or self.repository
+        return verify_manifest(data, self.public_key, repository.folder)
+
+    def entries(self) -> list[dict]:
+        lines = (self.place / LEDGER_FILE).read_bytes().splitlines()
+        return [parse(line) for line in lines]
+
+    def content(self) -> dict:
+        """What an honest manifest for this repository says, made by the test."""
+        return {
+            "format": FORMAT,
+            "run_id": RUN,
+            "kind": RunKind.EVALUATION,
+            "started": "2026-01-01T00:00:00.000000Z",
+            "ended": "2026-01-01T00:00:01.000000Z",
+            SETUP: {
+                "commit": self.repository.head(),
+                "tree": self.repository.tree(),
+                "state": CLEAN,
+            },
+            **copy.deepcopy(CONDITIONS),
+            "results_sha256": RESULTS_SHA256,
+            "ledger_head": {"ledger": "0" * 32, "seq": 0, "hash": "0" * 64},
+        }
+
+    def seal(self, content: dict) -> bytes:
+        return seal(content, self.key, Purpose.RUN_MANIFEST)
+
+
+class SignerTest(ManifestTest):
+    def assert_run_refused(self, reason: Reason, *arguments, **options) -> None:
+        result = self.record_run(*arguments, **options)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn(f"refused: {reason}", result.stdout)
+        self.assertFalse(self.manifest.exists())
+        last = self.entries()[-1]
+        self.assertEqual(Kind.RUN_REFUSED, last["kind"])
+        self.assertIn(reason, [r["reason"] for r in last["body"]["reasons"]])
+        verify_ledger(self.place, self.public_key)
+        self.seen.append(reason)
+
+    def test_clean_commit(self):
+        result = self.record_run()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        content = self.verify(self.manifest.read_bytes())
+        self.assertEqual(self.repository.head(), content[SETUP]["commit"])
+        opened, recorded = self.entries()
+        self.assertEqual(Kind.RUN_MANIFEST, recorded["kind"])
+        self.assertEqual(
+            parse(self.manifest.read_bytes()), recorded["body"]["manifest"]
+        )
+        self.assertEqual(opened["hash"], content["ledger_head"]["hash"])
+
+    def test_dirty_before_the_run(self):
+        self.repository.change()
+        self.assert_run_refused(Reason.UNCOMMITTED_CHANGE)
+
+    def test_file_changed_during_the_run(self):
+        self.assert_run_refused(Reason.UNCOMMITTED_CHANGE, f"echo >> {CODE_FILE}")
+
+    def test_commit_during_the_run(self):
+        self.assert_run_refused(
+            Reason.COMMIT_CHANGED, "git commit -q --no-gpg-sign --allow-empty -m later"
+        )
+
+    def test_started_from_another_clean_repository(self):
+        clean = Repository.with_code(self.folder / "clean")
+        self.repository.change()
+        self.assert_run_refused(Reason.UNCOMMITTED_CHANGE, cwd=clean.folder)
+
+    def test_git_variables_point_to_a_clean_repository(self):
+        clean = Repository.with_code(self.folder / "clean")
+        self.repository.change()
+        self.assert_run_refused(
+            Reason.UNCOMMITTED_CHANGE,
+            GIT_DIR=str(clean.folder / ".git"),
+            GIT_WORK_TREE=str(clean.folder),
+        )
+
+    def test_missing_field(self):
+        """Each condition in turn, and each part of the sandbox."""
+        state = TreeState(
+            self.repository.folder, self.repository.head(), self.repository.tree(), ()
+        )
+        ledger = Ledger.create(self.place, self.key, self.public_key, MACHINE)
+        without = [{k: v for k, v in CONDITIONS.items() if k != n} for n in CONDITIONS]
+        sandbox = CONDITIONS["sandbox"]
+        without += [
+            {**CONDITIONS, "sandbox": {k: v for k, v in sandbox.items() if k != name}}
+            for name in sandbox
+        ]
+        with mock.patch.object(manifest, "inspect_running_code", return_value=state):
+            for conditions in without:
+                run = start_run(ledger, self.key, RUN, RunKind.RUN)
+                self.assert_refused(
+                    Reason.FIELD_MISSING, run.finish, conditions, RESULTS_SHA256
+                )
+                self.assertEqual(Kind.RUN_REFUSED, self.entries()[-1]["kind"])
+            run = start_run(ledger, self.key, RUN, RunKind.RUN)
+            self.verify(run.finish(CONDITIONS, RESULTS_SHA256))
+
+
+class VerifierTest(ManifestTest):
+    def assert_verifier_refuses(self, reason: Reason, content: dict) -> None:
+        self.assert_refused(reason, self.verify, self.seal(content))
+
+    def test_honest_manifest(self):
+        self.assertEqual(self.content(), self.verify(self.seal(self.content())))
+
+    def test_second_operator_with_a_fresh_clone(self):
+        clone = self.folder / "clone"
+        subprocess.run(
+            ["git", "clone", "-q", self.repository.folder, clone], check=True
+        )
+        sealed = self.seal(self.content())
+        self.key.unlink()
+        verify_manifest(sealed, self.public_key, clone)
+
+    def test_says_dirty_with_a_good_signature(self):
+        content = self.content()
+        content[SETUP]["state"] = DIRTY
+        self.assert_verifier_refuses(Reason.TREE_NOT_CLEAN, content)
+
+    def test_commit_that_does_not_exist(self):
+        content = self.content()
+        content[SETUP]["commit"] = "0" * 40
+        self.assert_verifier_refuses(Reason.COMMIT_UNKNOWN, content)
+
+    def test_commit_with_the_tree_of_another(self):
+        content = self.content()
+        self.repository.change()
+        self.repository.commit()
+        content[SETUP]["tree"] = self.repository.tree()
+        self.assert_verifier_refuses(Reason.TREE_HASH_WRONG, content)
+
+    def test_any_field_changed_or_removed_after_signing(self):
+        document = parse(self.seal(self.content()))
+        tried = 0
+        for change in (self.set_other_value, self.remove):
+            for path in self.paths(document[CONTENT]):
+                attacked = copy.deepcopy(document)
+                change(attacked[CONTENT], path)
+                with self.subTest(change=change.__name__, path=path):
+                    self.assert_refused(
+                        Reason.SIGNATURE_INVALID, self.verify, canonical(attacked)
+                    )
+                tried += 1
+        self.assertGreater(tried, 50)
+
+    def test_signed_as_a_ledger_head(self):
+        sealed = seal(self.content(), self.key, Purpose.LEDGER_HEAD)
+        self.assert_refused(Reason.SIGNATURE_INVALID, self.verify, sealed)
+
+    def test_field_missing_or_wrong_with_a_good_signature(self):
+        cases = [
+            (Reason.FIELD_INVALID, ["machine"], "somebodys-laptop.local"),
+            (Reason.FIELD_INVALID, ["operator"], "somebody"),
+            (Reason.FIELD_INVALID, ["models"], []),
+            (Reason.FIELD_INVALID, ["models"], {NOT_APPLICABLE: ""}),
+            (Reason.FIELD_INVALID, ["format"], "factory-run-manifest/2"),
+            (Reason.FIELD_INVALID, [SETUP, "commit"], "--help"),
+            (Reason.FIELD_UNKNOWN, ["host_name"], "x"),
+        ]
+        for reason, path, value in cases:
+            with self.subTest(path=path):
+                content = self.content()
+                self.place_of(content, path)[path[-1]] = value
+                self.assert_verifier_refuses(reason, content)
+        for path in self.paths(self.content()):
+            with self.subTest(missing=path):
+                content = self.content()
+                self.remove(content, path)
+                self.assertIn(
+                    self.assert_refused_any(self.seal(content)),
+                    (Reason.FIELD_MISSING, Reason.FIELD_INVALID),
+                )
+
+    def test_models_that_were_used(self):
+        content = self.content()
+        content["models"] = [
+            {"role_class": "builder", "tier": "T2", "model": "a-model", "effort": "medium"}
+        ]
+        content["harness"] = {"name": "an-agent", "version": "1.0"}
+        self.verify(self.seal(content))
+
+    def assert_refused_any(self, data: bytes) -> Reason:
+        with self.assertRaises(manifest.Refusal) as caught:
+            self.verify(data)
+        return caught.exception.reason
+
+    # Walking through a manifest
+
+    @classmethod
+    def paths(cls, value: dict, above: tuple = ()) -> Iterator[tuple]:
+        for name, item in value.items():
+            yield (*above, name)
+            if isinstance(item, dict):
+                yield from cls.paths(item, (*above, name))
+
+    @staticmethod
+    def place_of(content: dict, path) -> dict:
+        for name in path[:-1]:
+            content = content[name]
+        return content
+
+    @classmethod
+    def set_other_value(cls, content: dict, path) -> None:
+        cls.place_of(content, path)[path[-1]] = CHANGED
+
+    @classmethod
+    def remove(cls, content: dict, path) -> None:
+        del cls.place_of(content, path)[path[-1]]
