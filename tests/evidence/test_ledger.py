@@ -2,12 +2,14 @@ import shutil
 import stat
 import subprocess
 from datetime import timedelta
+from unittest import mock
 
-from control_plane.evidence import names
+from control_plane.evidence import ledger, names
 from control_plane.evidence.errors import Notice, Reason
 from control_plane.evidence.ledger import (
     HEAD_FORMAT,
     LOCK_FILE,
+    SET_ASIDE_PREFIX,
     KnownHead,
     Kind,
     Ledger,
@@ -21,6 +23,7 @@ from tests.evidence.ledger_support import (
     LedgerTest,
     refused_run,
 )
+from tests.evidence.support import public
 
 MIDDLE = 3
 LAST = ENTRIES - 1
@@ -71,6 +74,22 @@ class AppendTest(LedgerTest):
         self.place = repository / "ledger"
         self.assert_refused(Reason.INSIDE_REPOSITORY, self.open)
 
+    def test_refuses_keys_that_are_no_pair(self):
+        """Otherwise it signs a head that its own public key refuses."""
+        new = self.folder / "new"
+        other = public(self.other_key)
+        self.assert_refused(
+            Reason.SIGNATURE_INVALID, Ledger.create, new, self.key, other, MACHINE
+        )
+        self.assertEqual([], list(self.folder.glob("*new*")))
+        ledger = Ledger.open(self.place, self.other_key, self.public_key)
+        before = self.lines()
+        self.assert_refused(
+            Reason.SIGNATURE_INVALID, ledger.append, Kind.RUN_REFUSED, refused_run(9)
+        )
+        self.assertEqual(before, self.lines())
+        verify_ledger(self.place, self.public_key)
+
     def test_never_replaces_a_ledger(self):
         before = self.lines()
         self.assert_refused(Reason.LEDGER_EXISTS, self.create, self.place)
@@ -114,6 +133,58 @@ class AppendTest(LedgerTest):
     def test_many_entries(self):
         self.fill(self.ledger, MANY - ENTRIES)
         self.assertEqual(MANY - 1, verify_ledger(self.place, self.public_key).head.seq)
+
+
+class WhileOpenTest(LedgerTest):
+    """The files change between two entries of a program that has the ledger open."""
+
+    def assert_append_refused(self, reason: Reason, entry: int) -> None:
+        before = self.lines(), self.head_file.read_bytes()
+        refusal = self.assert_refused(
+            reason, self.ledger.append, Kind.RUN_REFUSED, refused_run(9)
+        )
+        self.assertEqual(entry, refusal.entry)
+        self.assertEqual(before, (self.lines(), self.head_file.read_bytes()))
+
+    def test_earlier_entry_changed(self):
+        lines = self.lines()
+        lines[MIDDLE] = lines[MIDDLE].replace(b"run-3", b"run-8")
+        self.write_lines(lines)
+        self.assert_append_refused(Reason.HASH_MISMATCH, MIDDLE)
+
+    def test_old_copy_put_back(self):
+        old = self.ledger_file.read_bytes(), self.head_file.read_bytes()
+        self.ledger.append(Kind.RUN_REFUSED, refused_run(7))
+        self.ledger_file.write_bytes(old[0])
+        self.head_file.write_bytes(old[1])
+        self.assert_append_refused(Reason.OLDER_THAN_KNOWN_HEAD, LAST + 1)
+
+    def test_only_the_head_put_back(self):
+        old = self.head_file.read_bytes()
+        self.ledger.append(Kind.RUN_REFUSED, refused_run(7))
+        self.head_file.write_bytes(old)
+        self.assert_append_refused(Reason.OLDER_THAN_KNOWN_HEAD, LAST + 1)
+
+    def test_what_was_set_aside_changed(self):
+        with open(self.ledger_file, "ab") as file:
+            file.write(b"stray\n")
+        self.ledger = self.open()
+        self.ledger.append(Kind.RUN_REFUSED, refused_run(7))
+        (path,) = self.place.glob(f"{SET_ASIDE_PREFIX}*")
+        path.write_bytes(b"changed")
+        self.assert_append_refused(Reason.SET_ASIDE_DAMAGED, ENTRIES)
+
+    def test_reads_the_entries_again_only_after_a_change(self):
+        with mock.patch.object(ledger, "_check_chain") as check:
+            self.fill(self.ledger)
+        check.assert_not_called()
+        verify_ledger(self.place, self.public_key)
+
+    def test_goes_on_after_another_writer(self):
+        self.open().append(Kind.RUN_REFUSED, refused_run(7))
+        head = self.ledger.append(Kind.RUN_REFUSED, refused_run(8))
+        self.assertEqual(LAST + 2, head.seq)
+        verify_ledger(self.place, self.public_key)
 
 
 class AttackTest(LedgerTest):

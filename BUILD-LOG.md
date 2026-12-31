@@ -128,7 +128,7 @@ End with a plan for step 2.1 that a fresh session can follow from this repo alon
 **Agent:** Claude Code 2.1.358, desktop app **[ours]**
 **Model:** Claude Opus 5.6 **[ours]**
 **Effort:** High, as the operator said. The agent itself sees only a number, 8 **[ours]**
-**Elapsed time:** about 32 minutes, from 17:45 to 18:17 CET. The review was answered later, until about 19:10
+**Elapsed time:** about 32 minutes, from 17:45 to 18:17 CET. Two reviews were answered later, until about 20:50
 **Model cost:** unknown
 
 ### The prompt, word for word
@@ -206,6 +206,14 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - Why the agent missed the first one: its tests put back the ledger and the head together, or added lines without the key. No test put back the head alone.
 - After the fixes: 136 tests passed, and 32 of 32 cases.
 - Failed attempt: the first commit of these fixes. The program that signs commits refused twice and needed the operator, and the agent at first reported the commit as done, because the last command in the line had succeeded. It saw the mistake in the history right after. **[ours]**
+- A second review came from the host's own review program, with two findings and two smaller points. All four hold:
+  1. A writer that had the ledger open looked only at the last entry, as the plan said, so it signed on after a change to an older one. The change was found later, by the verifier or at the next opening. Now the writer remembers a hash of the whole file and the last head. If either differs, it reads everything again, and its own last entry must still be there. So it also refuses an old copy that is put back while it runs.
+  2. A ledger could be made with a public key of another pair. While repeating this, the agent found a worse case: opening a good ledger with a wrong private key and writing once would have signed a head that nobody can check. Now each new head is checked with the public key before anything is written.
+  3. Not changed: a time such as February 31 is accepted. Only someone with the key could write it.
+  4. Not changed: one git command runs twice for each run. It costs a little time and nothing else.
+- Cost of these fixes: one more call of `ssh-keygen` for each entry, from about 30 to 37 ms in one rough measurement on this machine.
+- After these fixes: 143 tests passed, and 34 of 34 cases. Broke the new code on purpose in eight ways: seven were noticed. The eighth only made it slow, and has a test now.
+- Failed attempt: the first try to show that this test works ran no test at all, because the changed file had not reached the scratch copy. Repeated after making sure that it had. **[ours]**
 
 ### Decided or confirmed by the operator
 

@@ -136,6 +136,15 @@ class _Chain(NamedTuple):
     recoveries: tuple[tuple[int, str], ...]  # number of the entry, hash of the file
 
 
+class _Checked(NamedTuple):
+    """The ledger as this program last checked or wrote it."""
+
+    head: Head
+    size: int
+    hash: Any  # of the whole file, a hashlib object that can go on
+    chain: _Chain
+
+
 class Disk:
     """Every change to the disk goes through here, so that tests can make it fail."""
 
@@ -218,6 +227,7 @@ class Ledger:
         self._public_key = public_key
         self._clock = clock
         self._disk = disk
+        self._checked: _Checked | None = None
 
     @classmethod
     def create(
@@ -279,7 +289,7 @@ class Ledger:
             if stat.S_IMODE(path.stat().st_mode) & _OTHERS:
                 raise Refusal(Reason.OPEN_TO_OTHERS, path.name)
         with ledger._lock():
-            ledger._settle(check_all=True)
+            ledger._settle()
         return ledger
 
     def head(self) -> Head:
@@ -296,9 +306,14 @@ class Ledger:
         if kind in _RESERVED:
             raise Refusal(Reason.KIND_RESERVED, kind)
         with self._lock():
-            head, size = self._settle(check_all=False)
-            entry = self._entry(head, kind, dict(body), dict(attribution))
-            self._write_entry(size, entry)
+            checked = self._settle()
+            entry = self._entry(checked.head, kind, dict(body), dict(attribution))
+            self._write_entry(checked.size, entry)
+            line = _line(entry)
+            checked.hash.update(line)
+            self._checked = checked._replace(
+                head=_head_of(entry), size=checked.size + len(line)
+            )
         return _head_of(entry)
 
     def _entry(
@@ -318,32 +333,37 @@ class Ledger:
         _check_content(entry)
         return entry
 
-    def _settle(self, check_all: bool) -> tuple[Head, int]:
-        """The head, and where the next entry goes. Sets a stray line aside first.
+    def _settle(self) -> _Checked:
+        """Checks the ledger. Sets a stray line aside first.
 
-        Before an append it looks at the last entry only, to stay fast.
+        To stay fast, it reads the entries again only if the file or the head is not as
+        this program left it. The entry it left as the last must then still be there.
         """
-        head = self.head()
+        head, last = self.head(), self._checked
         with open(self._folder / LEDGER_FILE, "rb") as file:
-            size = file.seek(0, os.SEEK_END)
-            if not check_all and _ends_with(file, size, head):
-                return head, size
+            hash_ = hashlib.file_digest(file, "sha256")
+            if last and head == last.head and hash_.digest() == last.hash.digest():
+                _check_set_aside(self._folder, last.chain)
+                return last
             file.seek(0)
-            chain = _check_chain(file, head)
+            known = [KnownHead(last.head.seq, last.head.hash)] if last else []
+            chain = _check_chain(file, head, known)
             _check_set_aside(self._folder, chain)
             end = file.tell()
             stray = file.read()
             if not stray:
-                return head, end
+                self._checked = _Checked(head, end, hash_, chain)
+                return self._checked
             if b"\n" in stray[:-1]:
                 # Entries that were signed once look like this under an older head.
                 raise Refusal(
                     Reason.ENTRIES_AFTER_HEAD, "more than a crash can leave", head.seq + 1
                 )
             file.seek(0)
-            return self._recover(head, file.read(end), stray)
+            self._recover(head, file.read(end), stray)
+        return self._settle()
 
-    def _recover(self, head: Head, good: bytes, stray: bytes) -> tuple[Head, int]:
+    def _recover(self, head: Head, good: bytes, stray: bytes) -> None:
         """A crash in here leaves one stray line again, so nothing is lost."""
         hash_ = hashlib.sha256(stray).hexdigest()
         entry = self._entry(
@@ -353,12 +373,10 @@ class Ledger:
             {},
         )
         sealed_head = self._sealed_head(entry)
-        lines = good + _line(entry)
         with _clear_disk_errors():
             self._replace(SET_ASIDE_PREFIX + hash_, stray)
-            self._replace(LEDGER_FILE, lines)
+            self._replace(LEDGER_FILE, good + _line(entry))
             self._replace(HEAD_FILE, sealed_head)
-        return _head_of(entry), len(lines)
 
     def _write_entry(self, size: int, entry: dict[str, Any]) -> None:
         sealed_head = self._sealed_head(entry)
@@ -378,8 +396,11 @@ class Ledger:
                 os.close(file)
 
     def _sealed_head(self, entry: Mapping[str, Any]) -> bytes:
+        """Signed, and checked with the public key before anything is written."""
         content = {names.FORMAT: HEAD_FORMAT, **_head_of(entry)._asdict()}
-        return seal(content, self._private_key, Purpose.LEDGER_HEAD)
+        sealed = seal(content, self._private_key, Purpose.LEDGER_HEAD)
+        unseal(sealed, self._public_key, Purpose.LEDGER_HEAD)
+        return sealed
 
     def _replace(self, name: str, data: bytes) -> None:
         """Puts a new file in the place of the old one, all of it or nothing."""
@@ -489,30 +510,6 @@ def _check_link(entry: Any, ledger: str, number: int, previous_hash: str) -> Non
     if entry_hash(entry) != entry[names.HASH]:
         raise Refusal(Reason.HASH_MISMATCH, "the entry was changed")
     _check_content(entry)
-
-
-def _ends_with(file: BinaryIO, size: int, head: Head) -> bool:
-    """Is the last line the entry that the head names, unchanged?"""
-    try:
-        entry = parse_canonical(_last_line(file, size))
-        _check_content(entry)
-    except Refusal:
-        return False  # the check of all entries names the reason
-    return _head_of(entry) == head and entry_hash(entry) == head.hash
-
-
-def _last_line(file: BinaryIO, size: int) -> bytes:
-    """The last complete line, without its end. Empty if the file does not end in one."""
-    step = 65536
-    start = size
-    data = b""
-    while start > 0 and data.count(b"\n") < 2:
-        start = max(0, start - step)
-        file.seek(start)
-        data = file.read(size - start)
-    if not data.endswith(b"\n"):
-        return b""
-    return data[:-1].rsplit(b"\n", 1)[-1]
 
 
 def _refuse_repository(folder: Path) -> None:

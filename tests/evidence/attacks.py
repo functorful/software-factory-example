@@ -16,6 +16,7 @@ sys.path.append(str(Path(__file__).resolve().parents[2]))
 
 LEDGER = "tests.evidence.test_ledger.AttackTest."
 APPEND = "tests.evidence.test_ledger.AppendTest."
+OPEN = "tests.evidence.test_ledger.WhileOpenTest."
 FAILURES = "tests.evidence.test_ledger_failures."
 TREE = "tests.evidence.test_worktree.TreeTest."
 SIGNER = "tests.evidence.test_manifest.SignerTest."
@@ -124,6 +125,13 @@ CASES = [
     Case(32, "Put back only the older head", "refused, or set aside with a notice",
          [FAILURES + "RecoveryTest.test_head_put_back_alone",
           FAILURES + "RecoveryTest.test_head_put_back_by_one_entry_leaves_a_notice"]),
+    Case(33, "Change the files while a program has the ledger open", REFUSED,
+         [OPEN + "test_earlier_entry_changed",
+          OPEN + "test_old_copy_put_back",
+          OPEN + "test_only_the_head_put_back",
+          OPEN + "test_what_was_set_aside_changed"]),
+    Case(34, "Write with keys that are no pair", REFUSED,
+         [APPEND + "test_refuses_keys_that_are_no_pair"]),
 ]
 
 

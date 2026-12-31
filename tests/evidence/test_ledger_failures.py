@@ -89,27 +89,23 @@ class RecoveryTest(LedgerTest):
         for stray in (lines, damaged, [*lines, STRAY], [*lines[:-1], STRAY]):
             self.write_lines(stray)
             before = self.ledger_file.read_bytes()
-            for write in (self.open, self.append_one):
-                refusal = self.assert_refused(Reason.ENTRIES_AFTER_HEAD, write)
-                self.assertEqual(ENTRIES, refusal.entry)
+            refusal = self.assert_refused(Reason.ENTRIES_AFTER_HEAD, self.open)
+            self.assertEqual(ENTRIES, refusal.entry)
             self.assertEqual(before, self.ledger_file.read_bytes())
             self.assertEqual([], self.set_aside())
 
     def test_head_put_back_by_one_entry_leaves_a_notice(self):
-        """Looks the same as a crash, so it is set aside, but never silently."""
+        """To a program that starts, it looks like a crash. So it says what it did."""
         old_head = self.head_file.read_bytes()
-        self.append_one()
+        self.ledger.append(Kind.RUN_REFUSED, refused_run(7))
         self.head_file.write_bytes(old_head)
         stray = self.lines()[ENTRIES]
-        self.append_one()
+        self.open()
         self.assert_recovered(stray)
         self.assertEqual(
             ((ENTRIES, Notice.ENTRIES_SET_ASIDE),),
             verify_ledger(self.place, self.public_key).notices,
         )
-
-    def append_one(self) -> None:
-        self.ledger.append(Kind.RUN_REFUSED, refused_run(9))
 
     def test_never_repairs_other_damage(self):
         lines = self.lines()
