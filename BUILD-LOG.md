@@ -128,7 +128,7 @@ End with a plan for step 2.1 that a fresh session can follow from this repo alon
 **Agent:** Claude Code 2.1.358, desktop app **[ours]**
 **Model:** Claude Opus 5.6 **[ours]**
 **Effort:** High, as the operator said. The agent itself sees only a number, 8 **[ours]**
-**Elapsed time:** about 32 minutes, from 17:45 to 18:17 CET. Two reviews were answered later, until about 21:30
+**Elapsed time:** about 32 minutes, from 17:45 to 18:17 CET. Three reviews were answered later, until about 22:20
 **Model cost:** unknown
 
 ### The prompt, word for word
@@ -215,6 +215,12 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - After these fixes: 143 tests passed, and 34 of 34 cases. Broke the new code on purpose in eight ways: seven were noticed. The eighth only made it slow, and has a test now.
 - Failed attempt: the first try to show that this test works ran no test at all, because the changed file had not reached the scratch copy. Repeated after making sure that it had. **[ours]**
 - After that the operator asked for the two smaller points as well. A time must now exist: February 31, hour 24 and second 60 are refused, by the code and by the schemas. Many schema tools do not check `format` unless they are told to, so the code stays the real check. The git command now runs once. 147 tests passed, and 34 of 34 cases.
+- A third review, at `a93713a`, repeated the earlier findings and found them fixed. It called the work ready to merge, with two small things left. Both were right:
+  1. A run took its own private key. With another key than the ledger's, it returned and recorded a manifest that the ledger's public key refuses. The plan says one key per machine signs both, so a run no longer takes a key: the ledger signs, and checks each signature before anything is written.
+  2. The text of the pull request still gave the evidence of an old commit and left out one known limit. The agent wrote a new text. The operator has to put it in place, for the same reason as when opening the pull request. **[ours]**
+- Why the agent missed the first one: it fixed the same mistake for the ledger's head and did not look for other places that sign.
+- The reviewer also ran the tests on Python 3.14.11: all passed. 3.12 and 3.13 are allowed but were not tried.
+- Repeated the demonstration of section 8 at `e1b3f93`, with a new throwaway key: the same four results as in the table below. 148 tests passed, and 34 of 34 cases.
 
 ### Decided or confirmed by the operator
 
@@ -260,4 +266,5 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - After the tests pass, break the code on purpose, one spot at a time. It takes minutes and says more than a count of lines.
 - Make sure that a trick or a breakage really happened before you trust the result. Twice in this session a command did nothing, and the result looked fine.
 - For every pair of files that belong together, put back an older copy of each one alone, and then let the factory write.
+- After fixing a mistake, look for every other place that does the same thing.
 - Read the evidence page of the blueprint too, not only the chapters that the guide names (F44).
