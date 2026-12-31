@@ -268,3 +268,100 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - For every pair of files that belong together, put back an older copy of each one alone, and then let the factory write.
 - After fixing a mistake, look for every other place that does the same thing.
 - Read the evidence page of the blueprint too, not only the chapters that the guide names (F44).
+
+## Session 3, 2026-12-31: step 2.2, cells, model gateway, resource broker, firewall rule
+
+**Step:** 2.2 only, on the branch `step-2.2`.
+
+**Agent:** Claude Code, desktop app **[ours]**
+**Model:** Claude Opus 5.6 **[ours]**
+**Effort:** High, as the operator said. The agent itself sees only a number, 8 **[ours]**
+**Elapsed time:** started 22:45 CET. Not finished
+**Model cost:** unknown
+
+### The prompt, word for word
+
+It was given twice with the same words, see "What happened".
+
+````text
+We're building an L1 software factory in this repository from a public blueprint. BLUEPRINT.md says which one and pins the commit. Part 1, the decisions, and step 2.1, the evidence ledger, are done. In this session, do only step 2.2: cells, model gateway, resource broker and host firewall rule.
+
+Start from an up-to-date `main` that holds step 2.1, on a new branch called `step-2.2`.
+
+Read first, in this order:
+1. decisions/, all records
+2. plans/2.2-cells-gateway-broker-firewall.md, the plan for this step
+3. BLUEPRINT-FEEDBACK.md and the last entry of BUILD-LOG.md
+
+I agree with the choices in section 3 of the plan, including the small system service that I install once, so that the firewall rule survives a restart.
+
+Answers to the plan's other two questions, so don't ask them again:
+- Starting the container services, and downloading the kernel and one base image: yes.
+- The administrator password and the restart: tell me when you need each one, and then wait. I'll do it at a moment that suits me. Before you ask for the restart, commit your work and write in BUILD-LOG.md where to go on, because the restart ends the session.
+
+For the log, the effort setting of this session is: High.
+
+What I want from the factory:
+- It does the whole life cycle by itself, from spec to deployment and monitoring. Propose manual work only as a last resort, and say when it ends.
+- The factory and its first product are open source, so records may be public. Secrets and credentials may not be visible anywhere, and there must be no way to steal the secrets of a pipeline.
+- Prefer free tools when they are good enough.
+- Ask for my criteria before you recommend something, if you don't know them.
+
+Rules for the whole build:
+- Use only the blueprint/ folder of the blueprint. Don't open prototypes/ or factory-prototypes/. If you're stuck without them, stop and tell me what is missing.
+- Stay on the pinned commit.
+- Do one step at a time, show me the evidence for its "Done when" check, then stop and wait for me.
+- Keep BLUEPRINT-FEEDBACK.md. Add every gap, contradiction, unclear instruction and assumption, with the chapter and what you did about it.
+- Never create or use real factory keys or provider keys. Use throwaway test keys.
+- Run attack tests only against this factory's own test data and test cells, never against anything else. That includes other machines on my network and real addresses on the internet.
+- Never ask me for the administrator password, and never run anything with administrator rights yourself. Show me the script, and I run it.
+- Ask me before spending money on models or creating accounts or repositories.
+- Commit on that branch as you finish each task. Don't push or open a pull request until I say so.
+- Don't change the blueprint repository.
+
+Keep BUILD-LOG.md, with one entry per session. It is the source for a public how-to, which you don't write. An entry has:
+- the step, and this prompt word for word
+- the agent, model and effort used, elapsed time, and model cost if known (say "unknown", don't guess)
+- what I decided or confirmed, and what only a person could do
+- each correction I made, what caused it, and the instruction that would have prevented it
+- what the "Done when" check showed, including failed attempts
+- what the next person should do differently
+Write entries as things happen, and never tidy away failures. Mark what is specific to our tools. Keep secrets, account names, personal details and private product details out of both logs.
+
+Follow the plan's order of work: the tries of section 5 first, then tests first. Stop after task 7 and show me where you are. Go on when I say so. End with the evidence in section 8 of the plan. Then write a plan for step 2.3 that a fresh session can follow from this repository alone, and draft its prompt in NEXT-PROMPT.md. I'll edit it before I use it.
+````
+
+### What happened
+
+- The session was again started in the mode that only allows planning. The agent began to read. The operator stopped it, switched the mode off and gave the same prompt again. NEXT-PROMPT.md had said so in its first lines, which are not part of the prompt. **[ours]**
+- `main` on the machine did not hold step 2.1 yet, the one on the host did. Fetched, moved `main` forward, and made `step-2.2` from it. All 148 tests passed before anything was added, in 153 s.
+- **The plan was wrong about the machine.** It says that the container services are not running and that no cell was ever started. They were running, with a build container and three images of other work in the operator's own account. Two more accounts on the same machine ran cells of their own at the same time. The agent used its own names and networks, did not use the shared build container, did not change the default kernel, and left the services running.
+
+### The tries of section 5
+
+By hand, on throwaway cells. Host targets were only listeners that the agent had started itself.
+
+| # | Seen |
+| --- | --- |
+| 1 | Not tried: the services were already running. The kernel was already there. It is pinned by its own SHA-256 and given to each cell with `--kernel`, so the machine's default is not touched |
+| 2 | Not tried with `container build`, because the build container belongs to other work. Our own script writes the image instead, see task 3 |
+| 3 | The cell sees the host at the first address of its network, at a private IPv6 address and at a link-local one. **It reaches every service of the host that listens on all addresses, also through the host's address on the local network.** A service that listens only on 127.0.0.1 is not reached. Port 53: something of the system listens there. It gave no answer to three questions over UDP, and TCP got no connection. Whether it passes a question on cannot be seen without administrator rights |
+| 4 | The bridge appears with the first cell and goes away with the last. It gets the lowest free number from 100 up. **Other work takes numbers from the same range:** `bridge100` and `bridge101` were not ours |
+| 5 | The control plane can listen on the bridge's address. **Not on port 53:** permission denied on that address, and taken on all addresses. So the name server gets another port |
+| 6 | **Not known.** `pfctl` needs administrator rights even to check a file without loading it. Moves to task 9 |
+| 7 | Yes. The kernel has nf_tables with log, reject and address translation, and the log can be read from a program |
+| 8 | Refused by the host (connection reset) on all 1,105 ports tried. The runtime's own service in the guest cannot be reached from inside either (no such device). The other ports: in the suite of task 8 |
+| 9 | A program that ignores every signal, with five children: `kill` 0.09 s, `delete` 0.07 s, `delete --force` 0.10 to 0.15 s |
+| 10 | Always exit code 1 and a text. A name that is taken, a missing network, too little memory (under 200 MiB) and a missing program are told apart only by the text. **A missing image is looked for on the internet.** **4 TB of memory is accepted.** A missing volume is made without a word, with 512 GB |
+| 11 | Start 0.5 s, for one cell and for a second one beside it. 17 to 20 MiB in use with an idle Python |
+
+Also seen, and not asked by the plan:
+
+- **Forged addresses arrive.** With the right to build packets, a cell sent from another address of its network, from a foreign network and with another MAC. The host accepted all three. A packet to the address of *another* cell's bridge did not arrive, forged or not.
+- A listener can be tied to one bridge (`IP_BOUND_IF`). The honest cell still reaches it.
+- The gate can be a line on the cell's standard input, which only the control plane holds.
+- `--read-only` binds the cell, not the runtime: `container cp` still writes into the root file system from outside.
+- What is in a `--tmpfs` folder is lost with the kill, and `container export` leaves volumes out. A volume survives, and a second cell without a network can read it out as an archive.
+- **If the program that started a cell is killed, the cell goes on.** The factory has to look for leftovers when it starts.
+- Slips of the agent: the first IPv6 try passed two addresses as one word, the second found its port in use, a third used the Linux number for IPv6 on macOS. The fourth worked. **[ours]**
+- Slip: the try with a missing image asked the public image registry for a made-up name. Harmless, but it left the machine. Later tries use names that cannot be looked up.
