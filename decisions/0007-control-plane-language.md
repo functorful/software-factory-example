@@ -27,6 +27,6 @@ The same words accept the other choices in section 3 of the [plan for step 2.1](
 
 ## Cost
 
-$0. Needs Python 3.12 or newer, and stops with a clear message on an older one. The tests ran on 3.15.3 only.
+$0. Needs Python 3.12 or newer, and stops with a clear message on an older one. The tests ran on 3.15.3, and in a review also on 3.14.11. 3.12 and 3.13 were not tried.
 
 **Look again when:** a component needs something the standard library does not have, or Python on the machine changes to a version the tests have not passed on.

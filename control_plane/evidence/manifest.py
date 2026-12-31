@@ -14,7 +14,7 @@ from control_plane.evidence import fields, names
 from control_plane.evidence.canonical import parse_canonical
 from control_plane.evidence.errors import Reason, Refusal
 from control_plane.evidence.ledger import Kind, Ledger, utc_now, utc_text
-from control_plane.evidence.signing import Purpose, seal, unseal
+from control_plane.evidence.signing import Purpose, unseal
 from control_plane.evidence.worktree import (
     Finding,
     TreeState,
@@ -94,14 +94,12 @@ class Run:
     def __init__(
         self,
         ledger: Ledger,
-        private_key: Path,
         run_id: str,
         kind: RunKind,
         clock: Callable[[], datetime],
         state: TreeState,
     ) -> None:
         self._ledger = ledger
-        self._private_key = private_key
         self._run_id = run_id
         self._kind = kind
         self._clock = clock
@@ -139,22 +137,24 @@ class Run:
             _refuse(
                 self._ledger, self._run_id, [Finding(refusal.reason, refusal.detail)]
             )
-        signed = seal(content, self._private_key, Purpose.RUN_MANIFEST)
+        signed = self._ledger.sign(content, Purpose.RUN_MANIFEST)
         self._ledger.append(Kind.RUN_MANIFEST, {names.MANIFEST: parse_canonical(signed)})
         return signed
 
 
 def start_run(
     ledger: Ledger,
-    private_key: Path,
     run_id: str,
     kind: RunKind,
     clock: Callable[[], datetime] = utc_now,
 ) -> Run:
-    """Starts a run, only if the running code is exactly a commit."""
+    """Starts a run, only if the running code is exactly a commit.
+
+    The manifest is signed with the key of the ledger.
+    """
     fields.run_label(run_id, names.RUN_ID)  # the ledger could not record a refusal of it
     state = _clean_state(ledger, run_id)
-    return Run(ledger, private_key, run_id, kind, clock, state)
+    return Run(ledger, run_id, kind, clock, state)
 
 
 def verify_manifest(data: bytes, public_key: Path, repository: Path) -> dict[str, Any]:

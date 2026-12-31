@@ -47,7 +47,7 @@ def main() -> int:
             ledger = Ledger.open(place, *keys)
         else:
             ledger = Ledger.create(place, *keys, MACHINE)
-        run = start_run(ledger, key, RUN, RunKind.RUN)
+        run = start_run(ledger, RUN, RunKind.RUN)
         if command:
             subprocess.run(command[0], shell=True, check=True)
         signed = run.finish(CONDITIONS, RESULTS_SHA256)

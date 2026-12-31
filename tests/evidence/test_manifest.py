@@ -144,10 +144,32 @@ class SignerTest(ManifestTest):
         ledger = Ledger.create(self.place, self.key, self.public_key, MACHINE)
         with mock.patch.object(manifest, "inspect_running_code") as inspect:
             refusal = self.assert_refused(
-                Reason.FIELD_INVALID, start_run, ledger, self.key, "Run 1", RunKind.RUN
+                Reason.FIELD_INVALID, start_run, ledger, "Run 1", RunKind.RUN
             )
         self.assertIn(names.RUN_ID, refusal.detail)
         inspect.assert_not_called()
+
+    def test_key_that_is_not_the_one_of_the_ledger(self):
+        """Refused before the ledger records a manifest that nobody can check."""
+        Ledger.create(self.place, self.key, self.public_key, MACHINE)
+        other_key = make_key(self.folder, "other")
+        ledger = Ledger.open(self.place, other_key, self.public_key)
+        before, state = self.entries(), self.clean()
+        with (
+            mock.patch.object(manifest, "inspect_running_code", return_value=state),
+            mock.patch.object(ledger, "append", wraps=ledger.append) as append,
+        ):
+            run = start_run(ledger, RUN, RunKind.RUN)
+            self.assert_refused(
+                Reason.SIGNATURE_INVALID, run.finish, CONDITIONS, RESULTS_SHA256
+            )
+        append.assert_not_called()
+        self.assertEqual(before, self.entries())
+
+    def clean(self) -> TreeState:
+        return TreeState(
+            self.repository.folder, self.repository.head(), self.repository.tree(), ()
+        )
 
     def test_file_with_a_name_of_spaces(self):
         self.repository.write(" ", "")
@@ -155,9 +177,6 @@ class SignerTest(ManifestTest):
 
     def test_missing_field(self):
         """Each condition in turn, and each part of the sandbox."""
-        state = TreeState(
-            self.repository.folder, self.repository.head(), self.repository.tree(), ()
-        )
         ledger = Ledger.create(self.place, self.key, self.public_key, MACHINE)
         without = [{k: v for k, v in CONDITIONS.items() if k != n} for n in CONDITIONS]
         sandbox = CONDITIONS[names.SANDBOX]
@@ -165,14 +184,16 @@ class SignerTest(ManifestTest):
             {**CONDITIONS, names.SANDBOX: {k: v for k, v in sandbox.items() if k != name}}
             for name in sandbox
         ]
-        with mock.patch.object(manifest, "inspect_running_code", return_value=state):
+        with mock.patch.object(
+            manifest, "inspect_running_code", return_value=self.clean()
+        ):
             for conditions in without:
-                run = start_run(ledger, self.key, RUN, RunKind.RUN)
+                run = start_run(ledger, RUN, RunKind.RUN)
                 self.assert_refused(
                     Reason.FIELD_MISSING, run.finish, conditions, RESULTS_SHA256
                 )
                 self.assertEqual(Kind.RUN_REFUSED, self.entries()[-1][names.KIND])
-            run = start_run(ledger, self.key, RUN, RunKind.RUN)
+            run = start_run(ledger, RUN, RunKind.RUN)
             self.verify(run.finish(CONDITIONS, RESULTS_SHA256))
 
 

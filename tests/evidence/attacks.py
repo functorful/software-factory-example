@@ -131,7 +131,8 @@ CASES = [
           OPEN + "test_only_the_head_put_back",
           OPEN + "test_what_was_set_aside_changed"]),
     Case(34, "Write with keys that are no pair", REFUSED,
-         [APPEND + "test_refuses_keys_that_are_no_pair"]),
+         [APPEND + "test_refuses_keys_that_are_no_pair",
+          SIGNER + "test_key_that_is_not_the_one_of_the_ledger"]),
 ]
 
 

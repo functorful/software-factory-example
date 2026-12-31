@@ -295,6 +295,12 @@ class Ledger:
     def head(self) -> Head:
         return read_head(self._folder, self._public_key)
 
+    def sign(self, content: dict[str, Any], purpose: Purpose) -> bytes:
+        """Signed with the key of this machine, and checked with its public key."""
+        sealed = seal(content, self._private_key, purpose)
+        unseal(sealed, self._public_key, purpose)
+        return sealed
+
     def append(
         self, kind: str, body: Mapping[str, Any], attribution: Mapping[str, Any] = {}
     ) -> Head:
@@ -396,11 +402,8 @@ class Ledger:
                 os.close(file)
 
     def _sealed_head(self, entry: Mapping[str, Any]) -> bytes:
-        """Signed, and checked with the public key before anything is written."""
         content = {names.FORMAT: HEAD_FORMAT, **_head_of(entry)._asdict()}
-        sealed = seal(content, self._private_key, Purpose.LEDGER_HEAD)
-        unseal(sealed, self._public_key, Purpose.LEDGER_HEAD)
-        return sealed
+        return self.sign(content, Purpose.LEDGER_HEAD)
 
     def _replace(self, name: str, data: bytes) -> None:
         """Puts a new file in the place of the old one, all of it or nothing."""

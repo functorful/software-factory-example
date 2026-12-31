@@ -7,6 +7,7 @@ from unittest import mock
 from control_plane.evidence import ledger, manifest, names
 from control_plane.evidence.canonical import digest, parse
 from control_plane.evidence.errors import Refusal
+from control_plane.evidence.fields import NOT_APPLICABLE
 from control_plane.evidence.ledger import (
     ATTRIBUTION,
     BODIES,
@@ -46,7 +47,7 @@ WITH_EVERYTHING = {
     names.HARNESS: {names.NAME: "an-agent", names.VERSION: "1.0"},
 }
 WRONG_VALUES = [
-    *(None, "", " ", -1, True, [], {}, "x\ny", {"not_applicable": ""}),
+    *(None, "", " ", -1, True, [], {}, "x\ny", {NOT_APPLICABLE: ""}),
     *REAL_TIMES,
     *IMPOSSIBLE_TIMES,
 ]
@@ -69,7 +70,7 @@ class SchemaTest(LedgerTest):
         self.manifests = []
         with mock.patch.object(manifest, "inspect_running_code", return_value=state):
             for conditions in (CONDITIONS, WITH_EVERYTHING):
-                run = start_run(self.ledger, self.key, RUN, RunKind.RUN)
+                run = start_run(self.ledger, RUN, RunKind.RUN)
                 signed = run.finish(conditions, RESULTS_SHA256)
                 self.manifests.append(parse(signed))
         attribution = {n: 1 if n == names.ATTEMPT else "operator-1" for n in ATTRIBUTION}
