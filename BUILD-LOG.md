@@ -120,3 +120,64 @@ End with a plan for step 2.1 that a fresh session can follow from this repo alon
 - Decide on the language of the factory's own code together with Part 1. The guide does not ask for it, and the first component needs it (F37).
 - Before the first session, check that the agent can push and open a pull request with the sign-in it will use.
 - If the agent that helps you comes from the vendor of a tool you compare, ask for a second reader before you choose.
+
+## Session 2, 2026-12-31: step 2.1, evidence ledger and run manifests
+
+**Step:** 2.1 only, on the branch `step-2.1`.
+
+**Agent:** Claude Code 2.1.358, desktop app **[ours]**
+**Model:** Claude Opus 5.6 **[ours]**
+**Effort:** the agent sees only the number 8, not the name of the setting **[ours]**
+**Elapsed time:** started at 17:45 CET
+**Model cost:** unknown
+
+### The prompt, word for word
+
+It was given twice with the same words, see "What happened".
+
+````text
+We're building an L1 software factory in this repository from a public blueprint. BLUEPRINT.md says which one and pins the commit. Part 1, the decisions, is done. In this session, do only step 2.1: the evidence ledger and run manifests.
+
+Start from an up-to-date `main`, on a new branch called `step-2.1`.
+
+Read first, in this order:
+1. decisions/, all records
+2. plans/2.1-evidence-ledger.md, the plan for this step
+3. BLUEPRINT-FEEDBACK.md and the last entry of BUILD-LOG.md
+
+I agree with the choices in section 3 of the plan, including Python without packages. Record the language as decision 0007.
+
+What I want from the factory:
+- It does the whole life cycle by itself, from spec to deployment and monitoring. Propose manual work only as a last resort, and say when it ends.
+- The factory and its first product are open source, so records may be public. Secrets and credentials may not be visible anywhere, and there must be no way to steal the secrets of a pipeline.
+- Prefer free tools when they are good enough.
+- Ask for my criteria before you recommend something, if you don't know them.
+
+Rules for the whole build:
+- Use only the blueprint/ folder of the blueprint. Don't open prototypes/ or factory-prototypes/. If you're stuck without them, stop and tell me what is missing.
+- Stay on the pinned commit.
+- Do one step at a time, show me the evidence for its "Done when" check, then stop and wait for me.
+- Keep BLUEPRINT-FEEDBACK.md. Add every gap, contradiction, unclear instruction and assumption, with the chapter and what you did about it.
+- Never create or use real factory keys or provider keys. Use throwaway test keys.
+- Run attack tests only against this factory's own test data and test cells, never against anything else.
+- Ask me before spending money on models or creating accounts or repositories.
+- Commit on that branch as you finish each task. Don't push or open a pull request until I say so.
+- Don't change the blueprint repository.
+
+Keep BUILD-LOG.md, with one entry per session. It is the source for a public how-to, which you don't write. An entry has:
+- the step, and this prompt word for word
+- the agent, model and effort used, elapsed time, and model cost if known (say "unknown", don't guess)
+- what I decided or confirmed, and what only a person could do
+- each correction I made, what caused it, and the instruction that would have prevented it
+- what the "Done when" check showed, including failed attempts
+- what the next person should do differently
+Write entries as things happen, and never tidy away failures. Mark what is specific to our tools. Keep secrets, account names, personal details and private product details out of both logs.
+
+Follow the plan's order of work, tests first. End with the evidence in section 8 of the plan. Then write a plan for step 2.2 that a fresh session can follow from this repository alone, and draft its prompt in NEXT-PROMPT.md. I'll edit it before I use it.
+````
+
+### What happened
+
+- The session was started in a mode that only allows planning. The agent read the records there and started to prepare a second plan, although the plan for this step existed. The operator stopped it and gave the same prompt again with that mode off. **[ours]**
+- Slip: the script that was stopped also asked for the names of the top-level folders in the full copy of the blueprint next to this repository, off-limits folders included. No result came back. After that the agent used only a fresh sparse checkout, made with the commands in BLUEPRINT.md. Its tree hash matches.
+- Checked the hash rule against the blueprint's own examples: the spec and plan examples hash to exactly the values that the task example quotes. The plan example became our test value.
