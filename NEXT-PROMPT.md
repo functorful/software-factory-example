@@ -5,6 +5,8 @@ Draft. Edit it before use. Start the session in this repository.
 ````text
 We're building an L1 software factory in this repository from a public blueprint. BLUEPRINT.md says which one and pins the commit. Part 1, the decisions, is done. In this session, do only step 2.1: the evidence ledger and run manifests.
 
+Start from an up-to-date `main`, on a new branch called `step-2.1`.
+
 Read first, in this order:
 1. decisions/, all records
 2. plans/2.1-evidence-ledger.md, the plan for this step
@@ -26,7 +28,7 @@ Rules for the whole build:
 - Never create or use real factory keys or provider keys. Use throwaway test keys.
 - Run attack tests only against this factory's own test data and test cells, never against anything else.
 - Ask me before spending money on models or creating accounts or repositories.
-- Commit on a branch when I say so. Don't push.
+- Commit on that branch as you finish each task. Don't push or open a pull request until I say so.
 - Don't change the blueprint repository.
 
 Keep BUILD-LOG.md, with one entry per session. It is the source for a public how-to, which you don't write. An entry has:

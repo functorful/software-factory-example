@@ -9,7 +9,7 @@ One entry per session, written as things happen. Failures stay in. **[ours]** ma
 **Agent:** Claude Code 2.1.358, desktop app **[ours]**
 **Model:** Claude Opus 5.6 **[ours]**
 **Effort:** unknown
-**Elapsed time:** about 1 hour 10 minutes, from about 16:16 to 17:23 CET, waiting for the operator included
+**Elapsed time:** about 1 hour 10 minutes, from about 16:16 to 17:23 CET, waiting for the operator included. Committing and publishing the result came after that, until about 17:42
 **Model cost:** unknown
 
 ### The prompt, word for word
@@ -63,6 +63,9 @@ End with a plan for step 2.1 that a fresh session can follow from this repo alon
 - Prepared 1.6: worked out three sets of monthly amounts from the blueprint's measured prices. The price of a change to this product is a guess, because nothing like it was measured (F34).
 - Before writing the plan for 2.1: tried its two uncertain parts in a scratch folder with a throwaway key. Signing with the machine's own tools works. The usual git command for "is anything uncommitted" missed four of the cases tried, so the plan lists them (F35). **[ours]**
 - Wrote the plan for 2.1 and the draft of the next prompt. Compared all 14 quotes in the plan with the pinned blueprint by script: all match. Nobody but the agent that wrote the plan has read it yet.
+- Committed the result on a branch and pushed it, when the operator asked.
+- Failed attempt: opening the pull request. The host's command-line tool gets its token from a password manager that wants a person's approval, and the agent's shell cannot show that request. The operator then ran the command by hand, and the host refused the token as invalid. Pushing worked all along, because it uses another sign-in. **[ours]**
+- Changed the draft of the next prompt after the operator asked what it still needed: it did not say where to start, and it allowed commits only on request, although step 2.1 cannot show its check without commits.
 - Found while preparing 1.1: both services tag and publish an image on every push to their main branch, so a merge by the factory would also be a release (F16). **[ours]**
 
 ### Decided or confirmed by the operator
@@ -115,4 +118,5 @@ End with a plan for step 2.1 that a fresh session can follow from this repo alon
 - Before choosing the first product, read what its pipeline does on a push to the main branch, and run its tests offline.
 - Set aside reading time: Part 1 rests on about 44,000 words.
 - Decide on the language of the factory's own code together with Part 1. The guide does not ask for it, and the first component needs it (F37).
+- Before the first session, check that the agent can push and open a pull request with the sign-in it will use.
 - If the agent that helps you comes from the vendor of a tool you compare, ask for a second reader before you choose.
