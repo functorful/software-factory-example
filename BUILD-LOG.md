@@ -199,6 +199,7 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 
 - **Language:** Python without packages, recorded as 0007. **All other choices** in section 3 of the 2.1 plan, in the same sentence.
 - **Commits:** one for each finished task on the branch. No push and no pull request without a word from the operator.
+- **The evidence:** the operator ran the attack command themself, on the same machine: 31 of 31. After that they asked for the push and the pull request.
 
 ### What only a person could do
 
