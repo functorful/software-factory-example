@@ -185,6 +185,12 @@ class TreeTest(EvidenceTest):
         empty = Repository(self.folder / "empty")
         self.assert_refused(Reason.NO_COMMIT, inspect, empty.folder)
 
+    def test_repository_that_git_cannot_read(self):
+        self.repository.write(".git/index", "broken")
+        self.assert_refused(
+            Reason.NO_REPOSITORY, inspect, self.repository.folder
+        )
+
     # A caller that points the check elsewhere
 
     def test_git_variables_are_ignored(self):
@@ -260,7 +266,7 @@ class TreeTest(EvidenceTest):
         self.assertEqual(
             self.repository.tree(), tree_of_commit(self.repository.folder, commit)
         )
-        for unknown in ("0" * 40, "0" * 64, self.repository.tree()):
+        for unknown in ("0" * 40, "0" * 64, self.repository.tree(), commit[:12], "HEAD"):
             self.assert_refused(
                 Reason.COMMIT_UNKNOWN,
                 tree_of_commit, self.repository.folder, unknown,

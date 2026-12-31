@@ -28,8 +28,6 @@ class Purpose(StrEnum):
 
 def sign(data: bytes, private_key: Path, purpose: Purpose) -> str:
     """The signature as text. Never asks for a passphrase, never uses a key agent."""
-    if not private_key.is_file():
-        raise Refusal(Reason.KEY_UNUSABLE, "no private key at the given path")
     result = _ssh_keygen(["-Y", "sign", "-f", str(private_key), "-n", purpose], data)
     if result.returncode != 0:
         raise Refusal(Reason.KEY_UNUSABLE, "ssh-keygen could not sign with this key")
@@ -41,7 +39,7 @@ def verify(data: bytes, signature: str, public_key: Path, purpose: Purpose) -> N
     key = _read_public_key(public_key)
     with tempfile.TemporaryDirectory(prefix="evidence-") as folder:
         signers = Path(folder, "signers")
-        signers.write_text(f'{_SIGNER} namespaces="{purpose}" {key}\n')
+        signers.write_text(f"{_SIGNER} {key}\n")
         signature_file = Path(folder, "signature")
         signature_file.write_bytes(signature.encode("utf-8"))
         result = _ssh_keygen(

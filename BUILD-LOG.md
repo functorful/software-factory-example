@@ -187,3 +187,7 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - Killed the program before, halfway through and after every write, flush and rename. No entry that was reported as written got lost. **A killed program is not a power cut:** the operating system still writes what it holds. That part rests on the flush call and was not tested.
 - Failed attempt: the first try to hide changes from git ran nothing, because the shell does not split a variable into words. Repeated as a bash script. **[ours]**
 - That second try found five more ways to hide a change from git, all missing from the plan (F38). The check now compares the files with the commit itself.
+- A test compares each schema with the code: every field damaged in ten or more ways, and both must give the same answer.
+- The line count showed five cases without a test (deep nesting that is closed, a copy without a lock file, a shortened commit hash, a broken git index, no repository at all). Tests were added. None of them found a fault.
+- Broke the code on purpose in scratch copies, 64 times, one spot each. 61 were noticed. Two of the other three were checks that `ssh-keygen` makes too, so they were removed. The third was the file lock, whose test had been left out for speed. On its own that test does notice.
+- Failed attempt: the first try to remove the lock changed nothing, because this machine has another `sed` than expected, and the test passed. It was repeated after making sure that the change was there. **[ours]**

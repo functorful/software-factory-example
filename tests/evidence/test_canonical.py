@@ -16,6 +16,7 @@ EXAMPLE = Path(__file__).parent / "fixtures" / "blueprint-example-plan.json"
 EXAMPLE_HASH = "567e9051291c770406a4c955bea3c998b05f533bc8f12abaa23b981961e00332"
 
 HALF_A_CHARACTER = chr(0xD800)
+DEEP = 100_000
 LINE_SEPARATOR = chr(0x2028)
 
 
@@ -48,6 +49,12 @@ class CanonicalTest(EvidenceTest):
             with self.subTest(value=repr(value)):
                 self.assert_refused(reason, canonical, value)
 
+    def test_refuses_a_value_nested_too_deeply(self):
+        value = []
+        for _ in range(DEEP):
+            value = [value]
+        self.assert_refused(Reason.NOT_JSON, canonical, value)
+
     def test_refuses_text_two_programs_could_read_differently(self):
         cases = [
             (Reason.DUPLICATE_KEY, b'{"a":1,"a":1}'),
@@ -64,6 +71,7 @@ class CanonicalTest(EvidenceTest):
             (Reason.NOT_JSON, b'{"a":1'),
             (Reason.NOT_JSON, b""),
             (Reason.NOT_JSON, b"[" * 100_000),
+            (Reason.NOT_JSON, b"[" * DEEP + b"]" * DEEP),
         ]
         for reason, data in cases:
             with self.subTest(data=data[:40]):

@@ -6,6 +6,7 @@ from datetime import timedelta
 from control_plane.evidence.errors import Notice, Reason
 from control_plane.evidence.ledger import (
     HEAD_FORMAT,
+    LOCK_FILE,
     KnownHead,
     Kind,
     Ledger,
@@ -38,6 +39,10 @@ class AppendTest(LedgerTest):
         head = self.ledger.append(Kind.RUN_REFUSED, refused_run(9), {"product": "p"})
         self.assertEqual(head, read_head(self.place, self.public_key))
         self.assertEqual({"product": "p"}, self.entries()[-1]["attribution"])
+
+    def test_accepts_a_copy_without_the_lock_file(self):
+        (self.place / LOCK_FILE).unlink()
+        self.assertEqual(LAST, verify_ledger(self.place, self.public_key).head.seq)
 
     def test_goes_on_after_opening_again(self):
         head = self.open().append(Kind.RUN_REFUSED, refused_run(9))

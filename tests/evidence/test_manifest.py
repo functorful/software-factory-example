@@ -1,4 +1,5 @@
 import copy
+import shutil
 import subprocess
 from collections.abc import Iterator
 from unittest import mock
@@ -106,6 +107,16 @@ class SignerTest(ManifestTest):
     def test_dirty_before_the_run(self):
         self.repository.change()
         self.assert_run_refused(Reason.UNCOMMITTED_CHANGE)
+
+    def test_code_without_a_repository_or_commit(self):
+        git_folder = self.repository.folder / ".git"
+        shutil.rmtree(git_folder)
+        self.assert_run_refused(Reason.NO_REPOSITORY)
+        self.repository.git("init", "-q")
+        self.assert_run_refused(Reason.NO_COMMIT)
+
+    def test_repository_removed_during_the_run(self):
+        self.assert_run_refused(Reason.NO_REPOSITORY, "rm -rf .git")
 
     def test_file_changed_during_the_run(self):
         self.assert_run_refused(Reason.UNCOMMITTED_CHANGE, f"echo >> {CODE_FILE}")
