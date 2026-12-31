@@ -1,0 +1,118 @@
+# Build log
+
+One entry per session, written as things happen. Failures stay in. **[ours]** marks what is specific to our tools and would differ for someone else.
+
+## Session 1, 2026-12-31: "Before you start" and Part 1
+
+**Step:** "Before you start", then decisions 1.1 to 1.6. Nothing is built.
+
+**Agent:** Claude Code 2.1.358, desktop app **[ours]**
+**Model:** Claude Opus 5.6 **[ours]**
+**Effort:** unknown
+**Elapsed time:** about 1 hour 10 minutes, from about 16:16 to 17:23 CET, waiting for the operator included
+**Model cost:** unknown
+
+### The prompt, word for word
+
+One change: an account name in the address is replaced by `[account removed]`, because the prompt itself asks for account names to stay out of this log.
+
+````text
+We're building an L1 software factory from this blueprint: https://github.com/[account removed]/software-factory-blueprint, folder blueprint/, version 1.0.0. This also tests whether the blueprint is good enough to build from.
+
+Rules for the whole build:
+- Use only the blueprint/ folder. Don't open prototypes/ or factory-prototypes/. If you're stuck without them, stop and tell me what is missing.
+- Record the blueprint commit you use in this repo, and stay on it.
+- Follow build-guide.md in order. Do one step at a time, show me the evidence for its "Done when" check, then stop and wait for me.
+- Keep BLUEPRINT-FEEDBACK.md. Add every gap, contradiction, unclear instruction and assumption, with the chapter and what you did about it.
+- Never create or use real factory keys or provider keys. Use throwaway test keys.
+- Run attack tests only against this factory's own test cells, never against anything else.
+- Ask me before spending money on models or creating accounts or repositories.
+
+- This build is also the source for a public "How to build a software factory assisted by agents". Keep BUILD-LOG.md, with one entry per session:
+  - the step, and the prompt I started the session with, word for word
+  - the agent, model and effort used, elapsed time, and model cost if known (say "unknown", don't guess)
+  - what I decided or confirmed, and what only a person could do
+  - each correction I made, what caused it, and the instruction that would have prevented it
+  - what the "Done when" check showed, including failed attempts
+  - what the next person should do differently
+- Write entries as things happen, and never tidy away failures.
+- Mark what is specific to our tools, so the how-to can stay tool-agnostic.
+- Keep secrets, account names, personal details and private product details out of both logs.
+- Don't write the how-to itself, and don't change the blueprint repo.
+- End each session by drafting the prompt for the next one in NEXT-PROMPT.md. I'll edit it before I use it.
+
+In this session, do only "Before you start" and Part 1. Read README.md, build-guide.md and chapters 1 and 2 in full, and other chapters when a step needs them. Take me through decisions 1.1 to 1.6 one at a time, each with the options, your recommendation and its cost. Write a decision record for each one I make. Don't build anything yet.
+
+End with a plan for step 2.1 that a fresh session can follow from this repo alone.
+````
+
+### What happened
+
+- Fetched the blueprint with a sparse checkout of `blueprint/` only, so the two forbidden folders were never written to disk. Recorded the commit in BLUEPRINT.md.
+- Read the README, the build guide and chapters 1 and 2 in full. Then chapters 3, 8 and 11, the platform prices, the guesses and the evidence summary, because Part 1 points to them.
+- Failed attempt: asked for five long chapters in one reply. The tool cut the result, so they were read again in smaller parts. **[ours]**
+- Failed attempt: tried to read the git host plan with its command-line tool. It asked for authorisation, nobody answered, and it timed out. Not tried again. **[ours]**
+- Wrote 13 feedback items before the first decision.
+- Prepared 1.1: listed the repositories next to this one and compared the ones with tests. Two small public services stood out. Ran both test suites in throwaway copies: all passed, first normally and then in the build tool's offline mode. That is not the same as a cell without network, which comes later.
+- Slip: the survey counted files in every neighbouring repository, and one of them is a full local copy of the blueprint. So it read file counts and the top-level folder names there, off-limits folders included. No file inside them was opened.
+- After the choice: read the chosen product, ran its unit tests in a throwaway copy (221 of 221 passed, also offline), and read chapter 4's risk levels. Its integration tests were not run, because they need a container service.
+- Rewrote record 0001: tests, release, deployment and monitoring are automatic, in the order chapter 9 allows. Read chapter 9 for this.
+- Prepared 1.2: read the git host's documentation and price page of today. Three differences from the blueprint's price page (F23 to F25). **[ours]**
+- Read the product's two workflows for ways to steal secrets. None found. One weakness: outside actions are not pinned to a fixed version. **[ours]**
+- Prepared 1.5: read the provider's prices, spending caps and terms, and the documentation of two coding agents. The agent doing this comes from the vendor of one candidate, and said so (F31). **[ours]**
+- Prepared 1.6: worked out three sets of monthly amounts from the blueprint's measured prices. The price of a change to this product is a guess, because nothing like it was measured (F34).
+- Before writing the plan for 2.1: tried its two uncertain parts in a scratch folder with a throwaway key. Signing with the machine's own tools works. The usual git command for "is anything uncommitted" missed four of the cases tried, so the plan lists them (F35). **[ours]**
+- Wrote the plan for 2.1 and the draft of the next prompt. Compared all 14 quotes in the plan with the pinned blueprint by script: all match. Nobody but the agent that wrote the plan has read it yet.
+- Found while preparing 1.1: both services tag and publish an image on every push to their main branch, so a merge by the factory would also be a release (F16). **[ours]**
+
+### Decided or confirmed by the operator
+
+- **Before you start:** accepted the ten uncontrolled attacks and the agent rule, and confirmed that both accounts can carry a spending cap. Words used: "I accept and confirm".
+- **1.1, product:** chose the backup tool, the largest of the four options, against the agent's recommendation of a smaller service. Then confirmed the data classes and limits, and rejected three conditions that added manual work. The factory is to do the whole life cycle, deployment and monitoring included, with a machine on the local network as the place to deploy and test.
+- **1.2, git host:** the free plan of the present host, with public records. The condition: no credentials visible, and no way to steal pipeline secrets. **[ours]**
+- **1.3, layout:** a mix of five repositories, as recommended. Routine code and notes share one, so that no secret has to be stored at the host.
+- **1.4, sandbox runtime:** the one with a kernel per cell, as recommended. **[ours]**
+- **1.5, first coding agent:** the recommended one, with a small, a middle and a large model from the same vendor. **[ours]**
+- **1.6, budgets:** the middle of three sets, as recommended. The factory stops at $150 a month and the provider at $200.
+
+### What only a person could do
+
+- Accept the ten uncontrolled attacks and the agent rule.
+- Confirm that the git host and model provider accounts can carry a spending cap.
+- Say what the factory is for: which product, how much automation, and whether records may be public.
+- Choose in each of the six decisions, and set the amounts of money.
+- Still to come: have someone who is not a model from the chosen vendor check the record of the coding agent (F31).
+
+### Corrections by the operator
+
+| Correction | Cause | Instruction that would have prevented it |
+| --- | --- | --- |
+| 1.1: another product than the one recommended | The agent ranked by small size and low harm, and called the backup tool the most important product without asking. The operator's own criteria were never asked for, and the reason is not known | "The first product is X", or "ask me what I want from the first product before you compare" |
+| 1.1: three manual conditions rejected (a person starts releases, keeps real machines on tried versions, runs the integration tests) | The agent took the guide's stopgap "a person ships" as a rule, and did not read the chapter on delivery before proposing conditions about delivery | "The factory does the whole life cycle, from spec to monitoring. Propose manual work only as a last resort, and say when it ends" |
+| 1.2: the free plan instead of the recommended paid one | The agent followed the blueprint, which takes the records to be private, and did not ask whether they are | "The factory and the product are open source. Records may be public. Secrets may not" |
+
+### "Done when" checks
+
+| Step | Result |
+| --- | --- |
+| Before you start | First: open, waiting for the operator. The guide gives no check here (F1), so we used our own |
+| Before you start | **Passed** on our own check. The machine is present, both acceptances are recorded, and the spending caps are confirmed by the operator but not tested |
+| 1.1 | First: open, because the operator sets the data classes and had not confirmed them |
+| 1.1 | **Passed.** Each folder has a data class, confirmed by the operator |
+| 1.2 | **Passed on paper.** Record 0002 says how the host keeps each record apart. Nothing was tried on the host; that is Part 3, step 1 |
+| 1.3 | **Passed on paper.** Record 0003 answers each of SR1 to SR8. The eval set is a private repository of its own |
+| 1.4 | **Partly shown.** Three of the six capabilities are answered from documentation and the blueprint's prototype. Three cannot be shown without starting a cell (same digest twice, limit on cells, clear error), and wait for 2.2 |
+| 1.5 | **Passed on paper.** The agent's documentation covers a gateway and running without a person, and the blueprint's prototypes did both. Not tried here: there is no gateway yet, and a try costs money |
+| 1.6 | **Half passed.** The numbers are written down, with a chosen cap at the provider above them. The cap itself is not set, because the workspace does not exist until Part 3, step 9 |
+
+### What the next person should do differently
+
+- Say in the first prompt how much of the life cycle the factory should do by itself. The guide starts with a person who ships.
+- Say early whether the records may be public. It changes the choice of plan and layout.
+- Name the first product, or what you want from it, in the first prompt.
+- Check early how much of the product is at low risk. A larger product can leave little that a young factory may touch.
+- Have the plan and spending limits of the git host and the model provider at hand before starting. An agent cannot see them.
+- Before choosing the first product, read what its pipeline does on a push to the main branch, and run its tests offline.
+- Set aside reading time: Part 1 rests on about 44,000 words.
+- Decide on the language of the factory's own code together with Part 1. The guide does not ask for it, and the first component needs it (F37).
+- If the agent that helps you comes from the vendor of a tool you compare, ask for a second reader before you choose.
