@@ -41,6 +41,7 @@ class Reason(StrEnum):
     CHAIN_CUT = "chain-cut"
     HEAD_MISMATCH = "head-mismatch"
     ENTRIES_AFTER_HEAD = "entries-after-head"
+    SET_ASIDE_DAMAGED = "set-aside-damaged"
     OLDER_THAN_KNOWN_HEAD = "older-than-known-head"
     KNOWN_HEAD_MISMATCH = "known-head-mismatch"
 

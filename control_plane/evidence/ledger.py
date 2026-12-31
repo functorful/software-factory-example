@@ -28,6 +28,7 @@ HEAD_FORMAT = "factory-ledger-head/1"
 LEDGER_FILE = "ledger.jsonl"
 HEAD_FILE = "head.json"
 LOCK_FILE = "lock"
+SET_ASIDE_PREFIX = "set-aside-"
 ZERO_HASH = "0" * 64
 
 _FOLDER_MODE = 0o700
@@ -127,6 +128,13 @@ class Report(NamedTuple):
     notices: tuple[tuple[int, Notice], ...]
 
 
+class _Chain(NamedTuple):
+    """What a pass over all entries found."""
+
+    notices: tuple[tuple[int, Notice], ...]
+    recoveries: tuple[tuple[int, str], ...]  # number of the entry, hash of the file
+
+
 class Disk:
     """Every change to the disk goes through here, so that tests can make it fail."""
 
@@ -181,14 +189,15 @@ def verify_ledger(
     with _shared_lock(folder):
         head = read_head(folder, public_key)
         with open(folder / LEDGER_FILE, "rb") as file:
-            notices = _check_chain(file, head, known_heads)
+            chain = _check_chain(file, head, known_heads)
             if file.read(1):
                 raise Refusal(
                     Reason.ENTRIES_AFTER_HEAD,
                     "from a crash, or from someone without the key",
                     head.seq + 1,
                 )
-    return Report(head, notices)
+        _check_set_aside(folder, chain)
+    return Report(head, chain.notices)
 
 
 class Ledger:
@@ -251,7 +260,11 @@ class Ledger:
         clock: Callable[[], datetime] = utc_now,
         disk: Disk = Disk(),
     ) -> "Ledger":
-        """Opens a ledger after checking all of it. Never makes a missing one."""
+        """Opens a ledger after checking all of it. Never makes a missing one.
+
+        Lines after the signed head are set aside, and an entry says so. Any other damage
+        is an error, and is never repaired.
+        """
         folder = folder.resolve()
         _refuse_repository(folder)
         ledger = cls(folder, private_key, public_key, clock, disk)
@@ -259,7 +272,8 @@ class Ledger:
         for path in (folder, folder / LEDGER_FILE, folder / HEAD_FILE):
             if stat.S_IMODE(path.stat().st_mode) & _OTHERS:
                 raise Refusal(Reason.OPEN_TO_OTHERS, path.name)
-        verify_ledger(folder, public_key)
+        with ledger._lock():
+            ledger._settle(check_all=True)
         return ledger
 
     def head(self) -> Head:
@@ -276,11 +290,9 @@ class Ledger:
         if kind in _RESERVED:
             raise Refusal(Reason.KIND_RESERVED, kind)
         with self._lock():
-            head = self.head()
+            head, size = self._settle(check_all=False)
             entry = self._entry(head, kind, dict(body), dict(attribution))
-            with open(self._folder / LEDGER_FILE, "r+b", buffering=0) as file:
-                size = self._end_of_chain(file, head)
-                self._write_entry(file.fileno(), size, entry)
+            self._write_entry(size, entry)
         return _head_of(entry)
 
     def _entry(
@@ -300,33 +312,59 @@ class Ledger:
         _check_content(entry)
         return entry
 
-    def _end_of_chain(self, file: BinaryIO, head: Head) -> int:
-        """Where the next entry goes. Looks at the last entry only, to stay fast."""
-        size = file.seek(0, os.SEEK_END)
-        last = _last_line(file, size)
-        try:
-            entry = parse_canonical(last)
-            _check_content(entry)
-            if _head_of(entry) == head and entry_hash(entry) == head.hash:
-                return size
-        except Refusal:
-            pass  # the full check below names the reason
-        file.seek(0)
-        _check_chain(file, head)
-        raise Refusal(Reason.ENTRIES_AFTER_HEAD, entry=head.seq + 1)
+    def _settle(self, check_all: bool) -> tuple[Head, int]:
+        """The head, and where the next entry goes. Sets stray lines aside first.
 
-    def _write_entry(self, file: int, size: int, entry: dict[str, Any]) -> None:
+        Before an append it looks at the last entry only, to stay fast.
+        """
+        head = self.head()
+        with open(self._folder / LEDGER_FILE, "rb") as file:
+            size = file.seek(0, os.SEEK_END)
+            if not check_all and _ends_with(file, size, head):
+                return head, size
+            file.seek(0)
+            chain = _check_chain(file, head)
+            _check_set_aside(self._folder, chain)
+            end = file.tell()
+            stray = file.read()
+            if not stray:
+                return head, end
+            file.seek(0)
+            return self._recover(head, file.read(end), stray)
+
+    def _recover(self, head: Head, good: bytes, stray: bytes) -> tuple[Head, int]:
+        """A crash in here leaves stray lines again, so nothing is lost."""
+        hash_ = hashlib.sha256(stray).hexdigest()
+        entry = self._entry(
+            head,
+            Kind.LEDGER_RECOVERED,
+            {"set_aside_sha256": hash_, "set_aside_bytes": len(stray)},
+            {},
+        )
+        sealed_head = self._sealed_head(entry)
+        lines = good + _line(entry)
         with _clear_disk_errors():
+            self._replace(SET_ASIDE_PREFIX + hash_, stray)
+            self._replace(LEDGER_FILE, lines)
+            self._replace(HEAD_FILE, sealed_head)
+        return _head_of(entry), len(lines)
+
+    def _write_entry(self, size: int, entry: dict[str, Any]) -> None:
+        sealed_head = self._sealed_head(entry)
+        with _clear_disk_errors():
+            file = os.open(self._folder / LEDGER_FILE, os.O_WRONLY)
             try:
                 os.lseek(file, size, os.SEEK_SET)
                 self._disk.write(file, _line(entry))
                 self._disk.flush(file)
-                self._replace(HEAD_FILE, self._sealed_head(entry))
+                self._replace(HEAD_FILE, sealed_head)
             except OSError:
                 # Take the entry back, unless the head already names it.
                 if self.head().hash != entry["hash"]:
                     self._disk.truncate(file, size)
                 raise
+            finally:
+                os.close(file)
 
     def _sealed_head(self, entry: Mapping[str, Any]) -> bytes:
         content = {"format": HEAD_FORMAT, **_head_of(entry)._asdict()}
@@ -387,10 +425,10 @@ def _check_content(entry: Any) -> None:
 
 def _check_chain(
     file: BinaryIO, head: Head, known_heads: Iterable[KnownHead] = ()
-) -> tuple[tuple[int, Notice], ...]:
+) -> _Chain:
     """Reads the entries up to the head, and leaves the file right after them."""
     known = set(known_heads)
-    notices = []
+    notices, recoveries = [], []
     previous_hash, previous_time = ZERO_HASH, ""
     for number in range(head.seq + 1):
         line = file.readline()
@@ -405,13 +443,27 @@ def _check_chain(
             raise Refusal(Reason.KNOWN_HEAD_MISMATCH, entry=number)
         if entry["time"] < previous_time:
             notices.append((number, Notice.CLOCK_WENT_BACK))
+        if entry["kind"] == Kind.LEDGER_RECOVERED:
+            recoveries.append((number, entry["body"]["set_aside_sha256"]))
         previous_hash, previous_time = entry["hash"], entry["time"]
     if previous_hash != head.hash:
         raise Refusal(Reason.HEAD_MISMATCH, "not the entry that was signed", head.seq)
     for k in sorted(known):
         if k.seq > head.seq:
             raise Refusal(Reason.OLDER_THAN_KNOWN_HEAD, entry=k.seq)
-    return tuple(notices)
+    return _Chain(tuple(notices), tuple(recoveries))
+
+
+def _check_set_aside(folder: Path, chain: _Chain) -> None:
+    for number, hash_ in chain.recoveries:
+        try:
+            data = (folder / (SET_ASIDE_PREFIX + hash_)).read_bytes()
+        except FileNotFoundError:
+            data = b""
+        if hashlib.sha256(data).hexdigest() != hash_:
+            raise Refusal(
+                Reason.SET_ASIDE_DAMAGED, "what was set aside changed", number
+            )
 
 
 def _check_link(entry: Any, ledger: str, number: int, previous_hash: str) -> None:
@@ -425,6 +477,16 @@ def _check_link(entry: Any, ledger: str, number: int, previous_hash: str) -> Non
     if entry_hash(entry) != entry["hash"]:
         raise Refusal(Reason.HASH_MISMATCH, "the entry was changed")
     _check_content(entry)
+
+
+def _ends_with(file: BinaryIO, size: int, head: Head) -> bool:
+    """Is the last line the entry that the head names, unchanged?"""
+    try:
+        entry = parse_canonical(_last_line(file, size))
+        _check_content(entry)
+    except Refusal:
+        return False  # the check of all entries names the reason
+    return _head_of(entry) == head and entry_hash(entry) == head.hash
 
 
 def _last_line(file: BinaryIO, size: int) -> bytes:

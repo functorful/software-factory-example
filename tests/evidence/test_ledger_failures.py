@@ -1,0 +1,213 @@
+import hashlib
+import itertools
+import shutil
+import signal
+import subprocess
+import sys
+from pathlib import Path
+
+from control_plane.evidence.errors import Reason
+from control_plane.evidence.ledger import (
+    LEDGER_FILE,
+    SET_ASIDE_PREFIX,
+    Kind,
+    Ledger,
+    verify_ledger,
+)
+from tests.evidence import ledger_child
+from tests.evidence.bad_disks import FullDisk, FullDiskThatKeepsTheRest, Moment
+from tests.evidence.ledger_child import APPEND, CREATE
+from tests.evidence.ledger_support import (
+    ENTRIES,
+    RUN_ID,
+    LedgerTest,
+    refused_run,
+)
+
+LAST = ENTRIES - 1
+STRAY = b'{"half an entry'
+SHA256 = "set_aside_sha256"
+BYTES = "set_aside_bytes"
+
+
+class RecoveryTest(LedgerTest):
+    def add_stray(self, data: bytes = STRAY) -> None:
+        with open(self.ledger_file, "ab") as file:
+            file.write(data)
+
+    def set_aside(self) -> list[bytes]:
+        return [path.read_bytes() for path in self.place.glob(f"{SET_ASIDE_PREFIX}*")]
+
+    def assert_recovered(self, stray: bytes) -> None:
+        verify_ledger(self.place, self.public_key)
+        entry = self.entries()[ENTRIES]
+        self.assertEqual(Kind.LEDGER_RECOVERED, entry["kind"])
+        self.assertEqual(
+            {SHA256: hashlib.sha256(stray).hexdigest(), BYTES: len(stray)},
+            entry["body"],
+        )
+        self.assertEqual([stray], self.set_aside())
+
+    def test_sets_aside_when_opened(self):
+        before = self.lines()
+        self.add_stray()
+        self.open()
+        self.assert_recovered(STRAY)
+        self.assertEqual(before, self.lines()[:ENTRIES])
+
+    def test_sets_aside_a_forged_entry(self):
+        forged = self.with_new_hash(
+            {**self.entries()[LAST], "seq": ENTRIES, "prev": self.entries()[LAST]["hash"]}
+        )
+        self.write_entries([*self.entries(), forged])
+        stray = self.lines()[ENTRIES]
+        self.assert_refused(
+            Reason.ENTRIES_AFTER_HEAD, verify_ledger, self.place, self.public_key
+        )
+        self.open()
+        self.assert_recovered(stray)
+
+    def test_sets_aside_before_the_next_append(self):
+        self.add_stray()
+        head = self.ledger.append(Kind.RUN_REFUSED, refused_run(9))
+        self.assert_recovered(STRAY)
+        self.assertEqual(ENTRIES + 1, head.seq)
+
+    def test_never_repairs_other_damage(self):
+        lines = self.lines()
+        lines[2] = lines[2].replace(b"run-2", b"run-8")
+        self.write_lines(lines)
+        self.add_stray()
+        before = self.ledger_file.read_bytes()
+        self.assert_refused(Reason.HASH_MISMATCH, self.open)
+        self.assert_refused(
+            Reason.HASH_MISMATCH, self.ledger.append, Kind.RUN_REFUSED, refused_run(9)
+        )
+        self.assertEqual(before, self.ledger_file.read_bytes())
+
+    def test_notices_when_what_was_set_aside_is_changed_or_gone(self):
+        self.add_stray()
+        self.open()
+        (path,) = self.place.glob(f"{SET_ASIDE_PREFIX}*")
+        path.write_bytes(b"other")
+        for _ in range(2):
+            refusal = self.assert_refused(
+                Reason.SET_ASIDE_DAMAGED, verify_ledger, self.place, self.public_key
+            )
+            self.assertEqual(ENTRIES, refusal.entry)
+            self.assert_refused(Reason.SET_ASIDE_DAMAGED, self.open)
+            path.unlink(missing_ok=True)
+
+    def test_leaves_nothing_behind_when_the_key_cannot_sign(self):
+        self.key.unlink()
+        self.assert_refused(
+            Reason.KEY_UNUSABLE, self.ledger.append, Kind.RUN_REFUSED, refused_run(9)
+        )
+        verify_ledger(self.place, self.public_key)
+
+
+class FullDiskTest(LedgerTest):
+    def test_full_at_each_step(self):
+        for step in itertools.count(1):
+            for moment in Moment:
+                disk = FullDisk(step, moment)
+                ledger = self.open(disk=disk)
+                with self.subTest(step=step, moment=moment):
+                    try:
+                        ledger.append(Kind.RUN_REFUSED, refused_run(9))
+                    except Exception as error:
+                        self.assert_refused(Reason.WRITE_FAILED, self.again, error)
+                    self.assertEqual(
+                        len(self.lines()) - 1,
+                        verify_ledger(self.place, self.public_key).head.seq,
+                    )
+                if disk.steps < step:
+                    self.assertGreater(step, 6)  # an append has six steps
+                    return
+
+    def test_full_and_nothing_can_be_taken_back(self):
+        ledger = self.open(disk=FullDiskThatKeepsTheRest(1, Moment.HALFWAY))
+        self.assert_refused(
+            Reason.WRITE_FAILED, ledger.append, Kind.RUN_REFUSED, refused_run(9)
+        )
+        self.assert_refused(
+            Reason.ENTRIES_AFTER_HEAD, verify_ledger, self.place, self.public_key
+        )
+        self.open()
+        verify_ledger(self.place, self.public_key)
+
+    @staticmethod
+    def again(error: Exception) -> None:
+        raise error
+
+
+class OtherProgramTest(LedgerTest):
+    """Uses the ledger from programs of their own, some of which are killed."""
+
+    def start(self, place: Path, action: str, name: str, count: int, *kill):
+        return subprocess.Popen(
+            [sys.executable, "-I", "-S", "-B", ledger_child.__file__]
+            + [str(a) for a in (place, self.key, action, name, count, *kill)],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+
+    def kill_everywhere(self, action: str, prepare) -> int:
+        """Kills a program at each step in turn. Returns how many steps there were."""
+        for step in itertools.count(1):
+            for moment in Moment:
+                self.place = self.folder / f"{action}-{step}-{moment}"
+                prepare()
+                program = self.start(self.place, action, "safe", 2, step, moment)
+                told_safe = program.communicate()[0].split()
+                if program.returncode == 0:
+                    return step - 1
+                with self.subTest(action=action, step=step, moment=moment):
+                    self.assertEqual(-signal.SIGKILL, program.returncode)
+                    self.check_after_kill(told_safe)
+
+    def check_after_kill(self, told_safe: list[str]) -> None:
+        if not self.place.exists():
+            self.assertEqual([], told_safe)
+            self.create(self.place)
+        self.open().append(Kind.RUN_REFUSED, refused_run(9))
+        verify_ledger(self.place, self.public_key)
+        found = [e["body"].get(RUN_ID) for e in self.entries()]
+        self.assertEqual(told_safe, [run for run in told_safe if run in found])
+
+    def test_killed_while_appending(self):
+        base = self.place
+        steps = self.kill_everywhere(APPEND, lambda: shutil.copytree(base, self.place))
+        self.assertEqual(2 * 6, steps)
+
+    def test_killed_while_creating(self):
+        steps = self.kill_everywhere(CREATE, lambda: None)
+        self.assertGreater(steps, 2 * 6)
+
+    def test_killed_while_recovering(self):
+        base = self.place
+        strays = []
+
+        def prepare() -> None:
+            shutil.copytree(base, self.place)
+            with open(self.place / LEDGER_FILE, "ab") as file:
+                file.write(STRAY)
+            strays.append(self.place)
+
+        steps = self.kill_everywhere(APPEND, prepare)
+        self.assertGreater(steps, 2 * 6)
+        for place in strays:
+            kept = [p.read_bytes() for p in place.glob(f"{SET_ASIDE_PREFIX}*")]
+            self.assertIn(STRAY, kept, place.name)
+
+    def test_two_programs_at_once(self):
+        each = 40
+        programs = [self.start(self.place, APPEND, n, each) for n in ("one", "two")]
+        told_safe = [run for p in programs for run in p.communicate()[0].split()]
+        self.assertEqual([0, 0], [p.returncode for p in programs])
+        report = verify_ledger(self.place, self.public_key)
+        self.assertEqual(LAST + 2 * each, report.head.seq)
+        found = [e["body"].get(RUN_ID) for e in self.entries()][ENTRIES:]
+        self.assertCountEqual(told_safe, found)
+        self.assertEqual(2 * each, len(told_safe))
+        self.assertNotEqual(found, sorted(found), "they never took turns")
