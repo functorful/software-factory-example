@@ -18,11 +18,50 @@ class Reason(StrEnum):
     SIGNATURE_INVALID = "signature-invalid"
     ENVELOPE_INVALID = "envelope-invalid"
 
+    # Fields
+    FIELD_MISSING = "field-missing"
+    FIELD_UNKNOWN = "field-unknown"
+    FIELD_INVALID = "field-invalid"
+
+    # Ledger: where it lies
+    LEDGER_MISSING = "ledger-missing"
+    LEDGER_EXISTS = "ledger-exists"
+    HEAD_MISSING = "head-missing"
+    INSIDE_REPOSITORY = "inside-repository"
+    OPEN_TO_OTHERS = "open-to-others"
+    WRITE_FAILED = "write-failed"
+
+    # Ledger: what it says
+    KIND_UNKNOWN = "kind-unknown"
+    KIND_RESERVED = "kind-reserved"
+    WRONG_NUMBER = "wrong-number"
+    LINK_BROKEN = "link-broken"
+    HASH_MISMATCH = "hash-mismatch"
+    OTHER_LEDGER = "other-ledger"
+    CHAIN_CUT = "chain-cut"
+    HEAD_MISMATCH = "head-mismatch"
+    ENTRIES_AFTER_HEAD = "entries-after-head"
+    OLDER_THAN_KNOWN_HEAD = "older-than-known-head"
+    KNOWN_HEAD_MISMATCH = "known-head-mismatch"
+
+
+class Notice(StrEnum):
+    """Worth a look, but no reason to refuse."""
+
+    CLOCK_WENT_BACK = "clock-went-back"
+
+
+NO_ENTRY = -1
+
 
 class Refusal(Exception):
     """Something was not accepted. The reason is fixed, the detail is for a person."""
 
-    def __init__(self, reason: Reason, detail: str = "") -> None:
-        super().__init__(f"{reason}: {detail}" if detail else str(reason))
+    def __init__(
+        self, reason: Reason, detail: str = "", entry: int = NO_ENTRY
+    ) -> None:
+        where = "" if entry == NO_ENTRY else f" at entry {entry}"
+        super().__init__(f"{reason}{where}" + (f": {detail}" if detail else ""))
         self.reason = reason
         self.detail = detail
+        self.entry = entry
