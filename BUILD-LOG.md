@@ -194,6 +194,7 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - Showed the evidence at the real commit `eb15061`: the demonstration of section 8 and all 31 cases.
 - For the plan of 2.2: read chapters 3 and 6 in full, parts of 1, 2, 7, 8, 10 and 11, the evidence page, and the runtime's own help and networking page for 1.8.0. No cell and no container service was started. Compared all 17 quotes in the plan with the pinned blueprint by script: all match.
 - Found on re-reading that plan: two tasks opened a cell without the firewall rule, which another line forbids. Now a switch in the test code allows it. Nobody but the agent that wrote the plan has read it yet.
+- Failed attempt: opening the pull request, for the same reason as in session 1. The branch was pushed without trouble. The host's command-line tool gets its token from a password manager that needs a prompt, and the agent's shell has none. The app does not let the agent type into the operator's terminal in this mode either. So the operator has to run that one command. **[ours]**
 
 ### Decided or confirmed by the operator
 
@@ -204,6 +205,7 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 ### What only a person could do
 
 - Agree to the choices, and switch the session out of the planning mode.
+- Open the pull request, because the sign-in asks a person. **[ours]**
 - Still to come: review the code of 2.1. The guide asks for it for every component until the factory builds itself (F3).
 - Still to come in 2.2: allow two downloads, choose how the firewall rule survives a restart, and type the administrator password once.
 
