@@ -1,0 +1,10 @@
+{
+ "greeting": {
+  "file": "greeting.txt",
+  "sha256": "3fb18d349310f9f0b4369a22003bead46dccccdc83a2e008f22ca83f3160fefe"
+ },
+ "licence-note": {
+  "file": "licence-note.txt",
+  "sha256": "1c3c74798ca061113d0a0a5af7265ea2d2367c5f7eb6e581ca98436894f3e9ac"
+ }
+}
