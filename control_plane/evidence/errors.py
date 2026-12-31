@@ -45,6 +45,18 @@ class Reason(StrEnum):
     OLDER_THAN_KNOWN_HEAD = "older-than-known-head"
     KNOWN_HEAD_MISMATCH = "known-head-mismatch"
 
+    # Code that is not exactly a commit
+    NO_REPOSITORY = "no-repository"
+    NO_COMMIT = "no-commit"
+    UNCOMMITTED_CHANGE = "uncommitted-change"
+    UNTRACKED_FILE = "untracked-file"
+    IGNORED_CODE = "ignored-code"
+    ASSUME_UNCHANGED = "assume-unchanged"
+    SKIP_WORKTREE = "skip-worktree"
+    CONTENT_DIFFERS = "content-differs"
+    CODE_NOT_IN_COMMIT = "code-not-in-commit"
+    COMMIT_UNKNOWN = "commit-unknown"
+
 
 class Notice(StrEnum):
     """Worth a look, but no reason to refuse."""

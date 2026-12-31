@@ -181,3 +181,9 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - The session was started in a mode that only allows planning. The agent read the records there and started to prepare a second plan, although the plan for this step existed. The operator stopped it and gave the same prompt again with that mode off. **[ours]**
 - Slip: the script that was stopped also asked for the names of the top-level folders in the full copy of the blueprint next to this repository, off-limits folders included. No result came back. After that the agent used only a fresh sparse checkout, made with the commands in BLUEPRINT.md. Its tree hash matches.
 - Checked the hash rule against the blueprint's own examples: the spec and plan examples hash to exactly the values that the task example quotes. The plan example became our test value.
+- Tests first for each part: each test file failed before its code existed.
+- One wrong expectation in a test of signing: given a public key, `ssh-keygen` finds the private one next to it and signs with that. Harmless, so the test was changed, not the code. **[ours]**
+- Found on re-reading the ledger code: it wrote the line first and signed the head after that. A key that cannot sign would have left a stray line. Now it signs first, and a test covers it.
+- Killed the program before, halfway through and after every write, flush and rename. No entry that was reported as written got lost. **A killed program is not a power cut:** the operating system still writes what it holds. That part rests on the flush call and was not tested.
+- Failed attempt: the first try to hide changes from git ran nothing, because the shell does not split a variable into words. Repeated as a bash script. **[ours]**
+- That second try found five more ways to hide a change from git, all missing from the plan (F38). The check now compares the files with the commit itself.
