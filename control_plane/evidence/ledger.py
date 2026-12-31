@@ -171,7 +171,7 @@ def utc_now() -> datetime:
 
 
 def utc_text(time: datetime) -> str:
-    return time.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    return time.astimezone(UTC).strftime(fields.TIME_FORMAT)
 
 
 def entry_hash(entry: Mapping[str, Any]) -> str:

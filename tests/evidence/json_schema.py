@@ -1,10 +1,23 @@
 """The small part of JSON Schema that our schemas use. An unknown keyword is an error."""
 
 import re
+from datetime import datetime
 from typing import Any
+
+from control_plane.evidence.fields import TIME_FORMAT
 
 IGNORED = {"$schema", "title", "description", "$defs"}
 TYPES = {"object": dict, "array": list, "string": str, "integer": int}
+
+
+def _is_time(value: str) -> bool:
+    try:
+        return bool(datetime.strptime(value, TIME_FORMAT))
+    except ValueError:
+        return False
+
+
+FORMATS = {"date-time": _is_time}
 
 
 def is_valid(value: Any, schema: dict[str, Any], root: dict[str, Any] = {}) -> bool:
@@ -15,6 +28,7 @@ def is_valid(value: Any, schema: dict[str, Any], root: dict[str, Any] = {}) -> b
         "enum": lambda s: value in s,
         "type": lambda s: isinstance(value, TYPES[s]) and not isinstance(value, bool),
         "pattern": lambda s: not isinstance(value, str) or bool(re.search(s, value)),
+        "format": lambda s: not isinstance(value, str) or FORMATS[s](value),
         "minLength": lambda s: not isinstance(value, str) or len(value) >= s,
         "minimum": lambda s: not isinstance(value, int) or value >= s,
         "minItems": lambda s: not isinstance(value, list) or len(value) >= s,

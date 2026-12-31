@@ -2,11 +2,13 @@
 
 import re
 from collections.abc import Callable, Iterable, Mapping
+from datetime import datetime
 from typing import Any
 
 from control_plane.evidence.errors import Reason, Refusal
 
 NOT_APPLICABLE = "not_applicable"
+TIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"  # always UTC
 
 # Returns if the value is good, and raises a Refusal that names the field if not.
 type Check = Callable[[Any, str], None]
@@ -66,6 +68,15 @@ def or_not_applicable(check_value: Check) -> Check:
     return check
 
 
+def utc_time(value: Any, where: str) -> None:
+    """A time that exists, always written the same way."""
+    _time_form(value, where)
+    try:
+        datetime.strptime(value, TIME_FORMAT)
+    except ValueError:
+        raise Refusal(Reason.FIELD_INVALID, where) from None
+
+
 def _simple(is_good: Callable[[Any], Any]) -> Check:
     def check(value: Any, where: str) -> None:
         if not is_good(value):
@@ -81,7 +92,7 @@ count = _simple(
 )
 any_object = _simple(lambda value: isinstance(value, dict))
 sha256 = matching(r"[0-9a-f]{64}")
-utc_time = matching(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z")
+_time_form = matching(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z")
 # Labels and never names, because these records can end up in a public repository.
 machine_label = matching(r"machine-[1-9][0-9]*")
 operator_label = matching(r"operator-[1-9][0-9]*")

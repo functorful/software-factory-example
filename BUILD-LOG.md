@@ -128,7 +128,7 @@ End with a plan for step 2.1 that a fresh session can follow from this repo alon
 **Agent:** Claude Code 2.1.358, desktop app **[ours]**
 **Model:** Claude Opus 5.6 **[ours]**
 **Effort:** High, as the operator said. The agent itself sees only a number, 8 **[ours]**
-**Elapsed time:** about 32 minutes, from 17:45 to 18:17 CET. Two reviews were answered later, until about 20:50
+**Elapsed time:** about 32 minutes, from 17:45 to 18:17 CET. Two reviews were answered later, until about 21:30
 **Model cost:** unknown
 
 ### The prompt, word for word
@@ -214,6 +214,7 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - Cost of these fixes: one more call of `ssh-keygen` for each entry, from about 30 to 37 ms in one rough measurement on this machine.
 - After these fixes: 143 tests passed, and 34 of 34 cases. Broke the new code on purpose in eight ways: seven were noticed. The eighth only made it slow, and has a test now.
 - Failed attempt: the first try to show that this test works ran no test at all, because the changed file had not reached the scratch copy. Repeated after making sure that it had. **[ours]**
+- After that the operator asked for the two smaller points as well. A time must now exist: February 31, hour 24 and second 60 are refused, by the code and by the schemas. Many schema tools do not check `format` unless they are told to, so the code stays the real check. The git command now runs once. 147 tests passed, and 34 of 34 cases.
 
 ### Decided or confirmed by the operator
 

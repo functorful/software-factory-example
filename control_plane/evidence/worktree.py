@@ -44,16 +44,22 @@ class TreeState(NamedTuple):
 
 def inspect(folder: Path) -> TreeState:
     """The state of the repository that holds this folder."""
+    return _inspect(folder)[0]
+
+
+def _inspect(folder: Path) -> tuple[TreeState, set[bytes]]:
+    """The state, and the paths of all files in the commit."""
     root = _root(folder)
     commit = _resolve(root, "HEAD^{commit}", Reason.NO_COMMIT)
     tree = _resolve(root, f"{commit}^{{tree}}", Reason.NO_COMMIT)
     findings = [*_from_status(root), *_from_marks(root)]
     seen = {finding.path for finding in findings}
-    for path, (mode, object_id) in _committed_files(root, commit).items():
+    committed = _committed_files(root, commit)
+    for path, (mode, object_id) in committed.items():
         name = _shown(path)
         if name not in seen and not _is_as_committed(root, path, mode, object_id):
             findings.append(Finding(Reason.CONTENT_DIFFERS, name))
-    return TreeState(root, commit, tree, tuple(findings))
+    return TreeState(root, commit, tree, tuple(findings)), set(committed)
 
 
 def inspect_running_code() -> TreeState:
@@ -62,8 +68,7 @@ def inspect_running_code() -> TreeState:
     Every loaded module that is not Python's own must be in the commit too. That includes
     the script that was started.
     """
-    state = inspect(Path(__file__).resolve().parent)
-    committed = _committed_files(state.root, state.commit)
+    state, committed = _inspect(Path(__file__).resolve().parent)
     foreign = [
         Finding(Reason.CODE_NOT_IN_COMMIT, path.name)
         for path in _loaded_files()

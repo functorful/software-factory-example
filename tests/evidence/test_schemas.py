@@ -21,6 +21,7 @@ from tests.evidence.json_schema import is_valid
 from tests.evidence.ledger_support import LedgerTest
 from tests.evidence.record_run import CONDITIONS, RESULTS_SHA256, RUN
 from tests.evidence.repository_support import ROOT, Repository
+from tests.evidence.test_fields import IMPOSSIBLE_TIMES, REAL_TIMES
 
 ENTRY = "ledger-entry"
 HEAD = "ledger-head"
@@ -44,7 +45,11 @@ WITH_EVERYTHING = {
     ],
     names.HARNESS: {names.NAME: "an-agent", names.VERSION: "1.0"},
 }
-WRONG_VALUES = [None, "", " ", -1, True, [], {}, "x\ny", {"not_applicable": ""}]
+WRONG_VALUES = [
+    *(None, "", " ", -1, True, [], {}, "x\ny", {"not_applicable": ""}),
+    *REAL_TIMES,
+    *IMPOSSIBLE_TIMES,
+]
 
 
 def schema(name: str) -> dict[str, Any]:

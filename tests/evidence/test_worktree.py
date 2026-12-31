@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 from unittest import mock
 
+from control_plane.evidence import worktree
 from control_plane.evidence.errors import Reason
 from control_plane.evidence.worktree import (
     inspect,
@@ -255,6 +256,11 @@ class TreeTest(EvidenceTest):
         )
         self.assertIn(Reason.CODE_NOT_IN_COMMIT, result.stdout, result.stderr)
         self.assertNotIn(CLEAN, result.stdout)
+
+    def test_asks_git_for_the_files_of_the_commit_once(self):
+        with mock.patch.object(worktree, "_git", wraps=worktree._git) as git:
+            worktree.inspect_running_code()
+        self.assertEqual(1, sum("ls-tree" in call.args for call in git.call_args_list))
 
     def test_this_repository(self):
         self.assertEqual(ROOT, inspect_running_code().root)
