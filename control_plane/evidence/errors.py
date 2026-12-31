@@ -13,6 +13,11 @@ class Reason(StrEnum):
     FLOAT = "float"
     INTEGER_TOO_LARGE = "integer-too-large"
 
+    # Keys and signatures
+    KEY_UNUSABLE = "key-unusable"
+    SIGNATURE_INVALID = "signature-invalid"
+    ENVELOPE_INVALID = "envelope-invalid"
+
 
 class Refusal(Exception):
     """Something was not accepted. The reason is fixed, the detail is for a person."""
