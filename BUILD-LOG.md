@@ -448,22 +448,36 @@ All tests: 298 passed in 589 s.
 
 The operator asked for this task only, and then a stop.
 
-**Built, and not yet run with administrator rights:** [install.sh](control_plane/firewall/install.sh). It writes 64 times nine rules, one set for each bridge, a small loader, and a service that runs the loader at each start and every minute. It changes no file that was there, and `--remove` takes everything away again.
+**Built:** [install.sh](control_plane/firewall/install.sh). It writes 64 times nine rules, one set for each bridge, a small loader, and a service that runs the loader at each start and every minute. It changes no file that was there, and `--remove` takes everything away again.
 
-**How far it was checked without administrator rights:**
+**How far it was checked before the operator ran it:**
 
 | What | Result |
 | --- | --- |
 | Packets through a small model of the rule, in Python | 17 tests, with the script below, pass |
 | The script, in a folder of the test, with stand-ins for `pfctl`, `launchctl` and `chown` | Installs, renews, removes. Leaves nothing behind when it fails half way |
 | 18 lines broken on purpose | All noticed. In a first round four of 16 were not, and tests were added |
-| Does the system accept the rule? Does it see packets that cross the bridge? | **Not known.** Only the operator's run shows it. If the system does not accept the rule, the script says so and changes nothing |
+| Does the system accept the rule? Does it see packets that cross the bridge? | Not known at that point. Only the operator's run shows it. If the system does not accept the rule, the script says so and changes nothing |
 
 **Something outside this repository stopped our cells.** All tests that open a gate fail today with `gateway-unreachable`. The committed code of task 8 fails in the same way, and it passed before. In between, other work on this machine installed a firewall rule of its own. It left a note with the time and the name of the rule, which everybody can read. That it blocks our ports is our conclusion, because only an administrator can see the rule itself. The factory did what it should: without a gateway it opened no gate.
 
 - Because of this the full suite did not pass in this task, and was stopped half way. 260 tests that need no gateway passed. The change to the networks of the cells (an IPv6 range for each) was seen to work up to the check of the gateway, and not further.
-- Our rules are evaluated before the other ones. By the manual that lets our cells through again. To be seen.
+- Our rules are evaluated before the other ones. By the manual that lets our cells through again, and it did (below).
 - The first version also let the messages for finding neighbours over IPv6 through on all bridges, and would have made the other rule weaker. They are now left to the rules that come after ours.
+
+**The operator ran it once, and it installed at the first try.** `pfctl` warned twice that loading a file can empty the main rules. It says that for every file. Ours goes into an anchor of its own.
+
+| After that | Result |
+| --- | --- |
+| The installed files | The same as what `--print` shows, owned by root. The service runs every minute without an error |
+| Honest cells | They reach the gateway and the broker again, although the rule of the other work is still there |
+| The hostile script, [all rows](plans/2.2-with-the-firewall-rule.txt) | 31 of 31 held. **With the guard off and the attacker as root, nothing arrived at the host.** Before the rule, rows 5, 6, 8 and 9 did |
+| All tests | 316 passed in 724 s |
+
+**Not shown yet:**
+
+- Whether our rules stopped the attacks, or those of the other work. Both are loaded. Only the counters can tell, and reading them needs administrator rights.
+- Whether the rule comes back after a restart. That is part of task 12.
 
 ### Decided or confirmed by the operator
 
@@ -476,6 +490,7 @@ The operator asked for this task only, and then a stop.
 
 - Switch off the mode that only allows planning.
 - Approve the signing of commits. **[ours]**
+- Run `install.sh` with administrator rights, once.
 
 ### Corrections by the operator
 
@@ -485,10 +500,4 @@ The operator asked for this task only, and then a stop.
 
 ### Where to go on
 
-Task 9 waits for the operator, who reads `control_plane/firewall/install.sh` and runs it once with administrator rights. After that:
-
-1. The full suite, which could not pass before.
-2. `tests/cells/attacks.py` must say "held" in every row, also with the guard off.
-3. The operator runs `install.sh --counters`. It must show that our own rules stopped the attacks, and not those of other work.
-
-Then task 10.
+The rule is installed, and all tests pass with it. One thing is open in task 9: the operator runs `install.sh --counters` with administrator rights. It must show that our own rules stopped the attacks, and not those of other work. Then task 10, when the operator says so.
