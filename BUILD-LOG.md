@@ -629,7 +629,7 @@ All 12 tasks of the plan are done. The [plan for step 2.3](plans/2.3-budget-mete
 
 After a restart of the machine: `container system start --disable-kernel-install`, and nothing else. The first line of `python3 -I -S -B tests/cells/attacks.py` says whether the firewall rule is there.
 
-**Next:** the review of the pull request. Before step 2.3 the operator decides whether it may make a small paid check with the real provider (F33). The draft of the prompt has a line for each answer.
+**Next:** the review of the pull request. Then the session that moves the factory to the newest blueprint ([pull request 3](https://github.com/functorful/software-factory-example/pull/3), which the operator had prepared in another session). It revises the plan and the prompt for 2.3. Before step 2.3 the operator decides whether it may make a small paid check with the real provider (F33). The draft of the prompt has a line for each answer.
 
 **In the text of the pull request:** an open point for the reviewers, who decide whether to look into it and how:
 

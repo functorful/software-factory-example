@@ -1,6 +1,6 @@
 # Prompt for the next session
 
-Draft. Edit it before use. Step 2.2 must be on `main` first. Start the session in this repository, in a mode that lets the agent work and not only plan.
+Draft. Edit it before use. Step 2.2 must be on `main` first. **The session that moves to the newest blueprint comes before this one** ([pull request 3](https://github.com/functorful/software-factory-example/pull/3)). It revises this prompt and the plan, which were written for blueprint 1.0.0. Start the session in this repository, in a mode that lets the agent work and not only plan.
 
 **Two places need you:**
 
