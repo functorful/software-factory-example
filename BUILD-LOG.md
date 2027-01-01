@@ -566,10 +566,18 @@ A new program, `tests/cells/demonstrate.py`, makes one run with two real cells, 
 | 1. The suite in settings A and B | [44 of 44 rows](plans/2.2-all-settings.txt) as they must. Beside it, [setting C](plans/2.2-before-the-firewall-rule.txt) from task 8, where the host was reached without the rule |
 | 2. One honest call | [From the cell to the stand-in and back](plans/2.2-demonstration.txt): 12 tokens in and 5 out, in the ledger as the stand-in reported them. No counted attempt |
 | 3. The ledger and a signed manifest | Both accepted by their verifiers: 11 entries, and the real sandbox fields |
-| 4. The rule after a restart | **Not done yet.** Waits for the operator |
+| 4. The rule after a restart | **It is back, and nobody had to do anything for it.** See below |
 | 5. Lines the tests do not reach | 573 of 3,605. 498 run inside the cells, where the count cannot see them. Of the other 75, 19 are the command that builds the image, which was run by hand. Most of the rest are refusals and errors. [The list](plans/2.2-demonstration.txt) |
 
-**Passed so far, without point 4.**
+**Passed.**
+
+**The restart,** done by the operator on 2027-01-01:
+
+- The machine started at 18:06. The service loaded the rule at 18:11, the minute in which the operator logged in. The likely reason is that the encrypted disk is opened only then. No cell could run in between, because the container services were not running.
+- `install.sh` was not run again. The factory's own check says `verified`. The demonstration passes, and so do all 44 rows, among them root in the cell with the guard off.
+- **The container services did not come back.** The agent started them by hand, with `container system start --disable-kernel-install`, so that no kernel is fetched or changed. Until then the factory could not have started a cell. That is a manual step after each restart, and nothing removes it yet. (F73)
+- The build container of other work was running before the restart and is stopped now. It is not ours, so it was left like that.
+- The kept lists are those from before the restart. The ones from after it differ only in times and in counts of the two floods.
 
 - **The list of point 5 found something.** No test showed that a cell is refused when its guard does not come up, or when another image has the pinned name. The code was right. Both have a test now, and each test fails when its check is taken out. Everything above was run again after that.
 - The first try of the demonstration was refused, because the program itself was not committed yet: `untracked-file`. That is what the signer is for.
@@ -595,6 +603,7 @@ A new program, `tests/cells/demonstrate.py`, makes one run with two real cells, 
 - Switch off the mode that only allows planning.
 - Approve the signing of commits. **[ours]**
 - Run `install.sh` with administrator rights, once, and read its counters, twice.
+- Restart the machine, and log in.
 
 ### Corrections by the operator
 
@@ -604,17 +613,11 @@ A new program, `tests/cells/demonstrate.py`, makes one run with two real cells, 
 
 ### Where to go on
 
-Tasks 9 to 11 are done. Of task 12 only the restart is missing. Everything is committed on the branch `step-2.2`, and nothing is pushed.
+All 12 tasks of the plan are done. Everything is committed on the branch `step-2.2`, and nothing is pushed.
 
-**After the restart,** in this order. The machine was last started on 30 December 2026 at 15:21.
+After a restart of the machine: `container system start --disable-kernel-install`, and nothing else. The first line of `python3 -I -S -B tests/cells/attacks.py` says whether the firewall rule is there.
 
-1. `sysctl -n kern.boottime` must show a later time.
-2. `ls -l /var/run/factory-cells.token` must show a file that is newer than that. The system empties this folder at each start, so the service has loaded the rule again. It runs once a minute.
-3. `container system status`. If the services do not run: `container system start`. The operator has allowed that.
-4. `python3 -I -S -B tests/cells/demonstrate.py`, then `python3 -I -S -B tests/cells/attacks.py`, about ten minutes. The first line of the second must say that the rule is verified, and all 44 rows must go as they must. Nobody runs `install.sh` before that.
-5. Write the result here, in the table of task 12 and in [0004](decisions/0004-sandbox-runtime.md), and commit. Then stop.
-
-**After that, when the operator says so:** the plan for step 2.3, the draft of its prompt in NEXT-PROMPT.md, and the question whether 2.3 may use a real key and paid calls (F33). Then the push and the pull request.
+**Next, when the operator says so:** the plan for step 2.3, the draft of its prompt in NEXT-PROMPT.md, and the question whether 2.3 may use a real key and paid calls (F33). Then the push and the pull request.
 
 **For the text of the pull request,** which is opened only when the operator says so. An open point for the reviewers, who decide whether to look into it and how:
 

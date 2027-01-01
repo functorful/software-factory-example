@@ -78,6 +78,7 @@ Every gap, contradiction, unclear instruction and assumption met while building 
 | F70 | 2.2 | chapter 11; chapter 3, "Sandboxes" | unclear | "Isolation level" is a field of the manifest, without a list of values. | One value for now: `kernel-per-cell`. A test shows that two cells do not share a kernel. |
 | F71 | 2.2 | build-guide, Part 2, "Done when" of 2.2 | contradiction | "Each try is logged. It fails too with the guard inside the cell switched off". The guard is what logs the tries. With it off, only what arrives at the host or the gateway can be seen. | Read as: each try is logged with the guard on, and with it off nothing arrives. In a flood the ledger says that tries were lost. |
 | F72 | 2.2 | chapter 3, "What a sandbox runtime must offer", points 5 and 6 | gap | The runtime has no stated limit on cells, and no error that a program can tell apart. By the list it would not qualify. | The control plane supplies both: a limit in the policy, and a reason for each case. It should be enough that the runtime and the control plane together offer the six. |
+| F73 | 2.2 | chapter 3, "What a sandbox runtime must offer"; build-guide, Part 3 step 3 | gap | After a restart of the machine the firewall rule is back, but the services of the runtime are not. No cell can start until somebody starts them. The blueprint speaks about the rule only. | Started by hand for now. Proposed: the control plane starts them itself when it starts. Open for 2.4. |
 
 ## Observations
 

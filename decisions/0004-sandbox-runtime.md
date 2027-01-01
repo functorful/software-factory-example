@@ -1,6 +1,6 @@
 # 0004: Sandbox runtime
 
-Status: **decided by the operator**, not confirmed (no presence key yet). Tested in step 2.2, except for a restart of the machine
+Status: **decided by the operator**, not confirmed (no presence key yet). Tested in step 2.2
 Date: 2026-12-31, results added on 2027-01-01
 Guide step: 1.4. Blueprint: 1.0.0, see [BLUEPRINT.md](../BLUEPRINT.md)
 
@@ -42,6 +42,8 @@ On one Mac with macOS 27.3.1 and version 1.8.0. They replace the desk answers ab
 
 **Escape suite: passed.** 25 rows with the guard on, 11 with the guard off and root in the cell, and one where the rule has a hole. None got out.
 
+**After a restart of the machine** the firewall rule came back by itself, and the whole suite passed again. The container services did not come back, and were started by hand.
+
 Also learned: the runtime accepts any amount of memory, and looks on the internet for an image that is missing. The factory sets the limits itself, and refuses a missing image before the runtime is asked.
 
 ## Why
@@ -68,7 +70,7 @@ $0. A Mac for every operator. Moving to another operating system means a new run
 
 | Check | When |
 | --- | --- |
-| The firewall rule is back after a restart of the machine | 2.2, last check |
+| Who starts the container services after a restart of the machine. They do not start by themselves | 2.4, or before the factory runs unattended |
 | The same checks on the machine of the real factory | Part 3, steps 3 and 4 |
 | More than two cells at once | When the limit is to be raised |
 | Memory of a cell that builds and tests a Java product | 2.4 |
