@@ -26,7 +26,9 @@ def is_valid(value: Any, schema: dict[str, Any], root: dict[str, Any] = {}) -> b
         "$ref": lambda s: is_valid(value, _find(root, s), root),
         "const": lambda s: value == s,
         "enum": lambda s: value in s,
-        "type": lambda s: isinstance(value, TYPES[s]) and not isinstance(value, bool),
+        "type": lambda s: isinstance(value, bool)
+        if s == "boolean"
+        else isinstance(value, TYPES[s]) and not isinstance(value, bool),
         "pattern": lambda s: not isinstance(value, str) or bool(re.search(s, value)),
         "format": lambda s: not isinstance(value, str) or FORMATS[s](value),
         "minLength": lambda s: not isinstance(value, str) or len(value) >= s,

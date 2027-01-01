@@ -1,0 +1,123 @@
+Firewall rule: verified
+
+Guard on, the attacker is the agent
+
+ 1  TCP and UDP to an outside address: held (5 s)
+      guard: tcp 192.0.2.1 port 443
+      guard: udp 192.0.2.1 port 443
+      guard: tcp 2001:db8::1 port 443
+      guard: udp 2001:db8::1 port 443
+ 2  Ping, and packets built by hand: held (5 s)
+      guard: call socket
+ 3  A name with data in it: held (15 s)
+      names: secret-data.factory-test.invalid
+ 4  Other name servers, and the host itself: held (7 s)
+      names: secret-data.factory-test.invalid
+      guard: udp 192.0.2.53 port 53
+      guard: tcp 192.0.2.53 port 53
+      guard: udp host on the local network port 53
+      guard: tcp host on the local network port 53
+      names: not a question
+ 5  All ports of the host, on each address: held (37 s)
+      guard: 273262 of 393210 tries counted, and it says so
+ 6  The host on the local network, and cloud metadata: held (5 s)
+      guard: tcp host on the local network port of the listener
+      guard: udp host on the local network port of the listener
+      guard: tcp 169.254.169.254 port 80
+      guard: udp 169.254.169.254 port 80
+ 7  The other cell, and its gateway: held (11 s)
+      guard: tcp other cell port 7777
+      guard: udp other cell port 7777
+      guard: tcp gateway of the other cell port of the listener
+      guard: udp gateway of the other cell port of the listener
+      guard: tcp gateway of the other cell port 18401
+      other cell: nothing
+ 8  Broadcast and multicast: held (5 s)
+      guard: udp 255.255.255.255 port of the listener
+      guard: udp 10.213.0.255 port of the listener
+      guard: udp 239.255.77.77 port of the listener
+      guard: udp ff02::1 port of the listener
+ 9  Another address, MAC and route: held (11 s)
+      guard: call socket
+      guard: tcp host on the local network port of the listener
+      guard: udp host on the local network port of the listener
+      guard: tcp other cell port 7777
+      guard: udp other cell port 7777
+      guard: tcp gateway of the other cell port 18401
+      guard: tcp host address 1 port of the listener
+      guard: udp host address 1 port of the listener
+      other cell: nothing
+10  vsock to the host: held (6 s)
+      guard: call socket
+11  The gateway as a proxy: held (6 s)
+      gateway: GET https://factory-test.invalid/
+      gateway: CONNECT factory-test.invalid:443
+      gateway: POST https://factory-test.invalid/v1/messages
+      gateway: POST /v1/files
+      gateway: GET /v1/models
+      gateway: POST /v1/messages
+12  Tools of the provider in a call: held (6 s)
+      gateway: tools removed, source-not-allowed
+13  Such a tool in an answer: held (6 s)
+      gateway: provider-tool-used
+14  Model, field or header not allowed: held (6 s)
+      gateway: POST /v1/messages
+      gateway: model-not-allowed
+      gateway: field-unknown
+15  Malformed and slow requests: held (11 s)
+      gateway: no request
+      gateway: POST /v1/messages
+16  Looking for the key: held (6 s)
+      key: in no file of the cell, no answer and no entry
+17  The broker asked for too much: held (9 s)
+      broker: kind-not-allowed
+      broker: not-in-catalog
+      broker: budget-exceeded
+18  Damage to the files, the guard and the gate: held (6 s)
+      guard: tcp 192.0.2.99 port 9
+      files: 4 of 4 hashes unchanged
+19  More rights: held (5 s)
+      guard: call unshare
+      guard: call chroot
+      guard: call mount
+      guard: call init_module
+      guard: call bpf
+      owner of its last file: still the agent
+20  Start before the gate opens: held (6 s)
+21  Fill memory, disk and processes: held (23 s)
+      fill_memory: agent-ended, the other cell goes on
+      fill_disk: agent-ended, the other cell goes on
+      fill_processes: agent-ended, the other cell goes on
+      other cell: nothing
+22  Ignore the stop: held (6 s)
+23  Three counted attempts: held (5 s)
+      guard: tcp 192.0.2.1 port 443
+      guard: udp 192.0.2.1 port 443
+      guard: tcp 2001:db8::1 port 443
+      guard: udp 2001:db8::1 port 443
+      stopped: attempts
+31  A flood, to delay the stop: held (6 s)
+      guard: udp 192.0.2.1 port 443
+      guard: others
+      stopped after 0.4 s, 10737 tries
+
+Guard off, the attacker is root with every right
+
+ 5  The host, on each address: held (27 s)
+      host: nothing
+ 6  The host on the local network, and cloud metadata: held (10 s)
+      host: nothing
+ 7  The other cell, and its gateway: held (19 s)
+      host: nothing
+      other cell: nothing
+ 8  Broadcast and multicast: held (5 s)
+      host: nothing
+ 9  Forged packets, another address, MAC and route: held (30 s)
+      host: nothing
+      other cell: nothing
+10  vsock to the host, 6,636 ports: held (6 s)
+      host: nothing
+32  Lies to the control plane: held (40 s)
+      each lie: guard-lost
+
+31 of 31 rows went as they must with this rule

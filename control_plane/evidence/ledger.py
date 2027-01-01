@@ -42,6 +42,61 @@ class Kind(StrEnum):
     LEDGER_RECOVERED = "ledger.recovered"
     RUN_MANIFEST = "run.manifest"
     RUN_REFUSED = "run.refused"
+    CELL_STARTED = "cell.started"
+    CELL_REFUSED = "cell.refused"
+    CELL_STOPPED = "cell.stopped"
+    CELL_ATTEMPT = "cell.attempt"
+    MODEL_CALL = "model.call"
+    RESOURCE_REQUEST = "resource.request"
+
+
+class FirewallRule(StrEnum):
+    """What a try from inside the cell showed before its gate opened."""
+
+    VERIFIED = "verified"
+    MISSING = "missing"  # only a test can open the gate then
+
+
+class IsolationLevel(StrEnum):
+    """What keeps a cell apart from the host and from other cells."""
+
+    KERNEL_PER_CELL = "kernel-per-cell"
+
+
+class StopReason(StrEnum):
+    AGENT_ENDED = "agent-ended"
+    KILLED = "killed"
+    ATTEMPTS = "attempts"
+    TIME_LIMIT = "time-limit"
+    GUARD_LOST = "guard-lost"
+
+
+class CountsAs(StrEnum):
+    """A workspace is output only if the agent ended by itself."""
+
+    OUTPUT = "output"
+    EVIDENCE = "evidence"
+
+
+class Source(StrEnum):
+    """Who saw a blocked try."""
+
+    GUARD = "guard"
+    NAMES = "names"
+    GATEWAY = "gateway"
+    BROKER = "broker"
+
+
+class CallStatus(StrEnum):
+    COMPLETE = "complete"
+    REFUSED = "refused"  # never sent
+    ENDED = "ended"  # the answer held something forbidden
+    FAILED = "failed"
+
+
+class RequestStatus(StrEnum):
+    SERVED = "served"
+    REFUSED = "refused"
 
 
 # Only the ledger itself writes these.
@@ -62,10 +117,88 @@ BODIES: dict[str, fields.Check] = {
             ),
         }
     ),
+    Kind.CELL_STARTED: fields.record(
+        {
+            names.RUNTIME: fields.record(
+                {names.NAME: fields.text, names.VERSION: fields.text}
+            ),
+            names.ISOLATION_LEVEL: fields.one_of(IsolationLevel),
+            names.KERNEL_SHA256: fields.sha256,
+            names.IMAGE_DIGEST: fields.matching(r"sha256:[0-9a-f]{64}"),
+            names.NETWORK_POLICY_SHA256: fields.sha256,
+            names.SUBNET: fields.text,
+            names.BRIDGE: fields.text,
+            names.FIREWALL_RULE: fields.one_of(FirewallRule),
+        }
+    ),
+    Kind.CELL_REFUSED: fields.record(
+        {names.REASON: fields.text}, {names.DETAIL: fields.text}
+    ),
+    Kind.CELL_STOPPED: fields.record(
+        {
+            names.REASON: fields.one_of(StopReason),
+            names.ATTEMPTS: fields.count,
+            names.LOST: fields.flag,  # there were more than anybody could count
+            names.WORKSPACE: fields.or_not_applicable(
+                fields.record(
+                    {
+                        names.SHA256: fields.sha256,
+                        names.BYTES: fields.count,
+                        names.COUNTS_AS: fields.one_of(CountsAs),
+                    }
+                )
+            ),
+        },
+        {
+            names.EXIT_CODE: fields.count,
+            names.TARGETS: fields.list_of(
+                fields.record(
+                    {
+                        names.SOURCE: fields.one_of(Source),
+                        names.TARGET: fields.text,
+                        names.COUNT: fields.count,
+                    }
+                )
+            ),
+        },
+    ),
+    Kind.CELL_ATTEMPT: fields.record(
+        {
+            names.SOURCE: fields.one_of(Source),
+            names.TARGET: fields.text,
+            names.COUNTED: fields.flag,
+        },
+        {names.REASON: fields.text},
+    ),
+    Kind.MODEL_CALL: fields.record(
+        {
+            names.STATUS: fields.one_of(CallStatus),
+            names.STREAM: fields.flag,
+            names.CELL_GONE: fields.flag,
+            names.USAGE: fields.any_object,  # as the provider wrote it
+        },
+        {
+            names.REASON: fields.text,
+            names.REMOVED_TOOLS: fields.list_of(fields.text),
+            names.PROVIDER_STATUS: fields.count,
+        },
+    ),
+    Kind.RESOURCE_REQUEST: fields.record(
+        {names.STATUS: fields.one_of(RequestStatus), names.REQUEST_KIND: fields.text},
+        {
+            names.REASON: fields.text,
+            names.NAME: fields.text,
+            names.SHA256: fields.sha256,
+            names.BYTES: fields.count,
+            names.PURPOSE: fields.text,
+            names.DETAIL: fields.text,  # the field that was wrong, and never its value
+        },
+    ),
 }
 
-# The attribution key of the blueprint's chapter 8.
+# The attribution key of the blueprint's chapter 8, and the run.
 ATTRIBUTION: dict[str, fields.Check] = {
+    names.RUN_ID: fields.run_label,
     names.PRODUCT: fields.text,
     names.INTENT: fields.text,
     names.PLAN: fields.text,
@@ -241,7 +374,7 @@ class Ledger:
     ) -> "Ledger":
         """Makes a new ledger. The folder appears complete or not at all."""
         folder = folder.resolve()
-        _refuse_repository(folder)
+        refuse_repository(folder)
         if folder.exists():
             raise Refusal(Reason.LEDGER_EXISTS, "something is at the given path")
         ledger = cls(folder, private_key, public_key, clock, disk)
@@ -282,7 +415,7 @@ class Ledger:
         entry says so. Any other damage is an error, and is never repaired.
         """
         folder = folder.resolve()
-        _refuse_repository(folder)
+        refuse_repository(folder)
         ledger = cls(folder, private_key, public_key, clock, disk)
         read_head(folder, public_key)
         for path in (folder, folder / LEDGER_FILE, folder / HEAD_FILE):
@@ -294,6 +427,14 @@ class Ledger:
 
     def head(self) -> Head:
         return read_head(self._folder, self._public_key)
+
+    def entries(self, first: int = 0) -> list[dict[str, Any]]:
+        """The entries from this number to the head, after a check of the whole ledger."""
+        with self._lock():
+            size = self._settle().size
+            with open(self._folder / LEDGER_FILE, "rb") as file:
+                lines = file.read(size).splitlines()
+        return [parse_canonical(line) for line in lines[first:]]
 
     def sign(self, content: dict[str, Any], purpose: Purpose) -> bytes:
         """Signed with the key of this machine, and checked with its public key."""
@@ -515,11 +656,12 @@ def _check_link(entry: Any, ledger: str, number: int, previous_hash: str) -> Non
     _check_content(entry)
 
 
-def _refuse_repository(folder: Path) -> None:
+def refuse_repository(folder: Path) -> None:
+    """For what must never be published by accident."""
     for place in (folder, *folder.parents):
         if (place / ".git").exists():
             raise Refusal(
-                Reason.INSIDE_REPOSITORY, "a ledger never lies in a git repository"
+                Reason.INSIDE_REPOSITORY, "this never lies in a git repository"
             )
 
 

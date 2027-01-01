@@ -13,7 +13,13 @@ from typing import Any, NoReturn
 from control_plane.evidence import fields, names
 from control_plane.evidence.canonical import parse_canonical
 from control_plane.evidence.errors import Reason, Refusal
-from control_plane.evidence.ledger import Kind, Ledger, utc_now, utc_text
+from control_plane.evidence.ledger import (
+    FirewallRule,
+    Kind,
+    Ledger,
+    utc_now,
+    utc_text,
+)
 from control_plane.evidence.signing import Purpose, unseal
 from control_plane.evidence.worktree import (
     Finding,
@@ -25,6 +31,14 @@ from control_plane.evidence.worktree import (
 FORMAT = "factory-run-manifest/1"
 CLEAN = "clean"
 DIRTY = "dirty"
+# What a manifest says about the cells of a run. The entry of each cell has the same fields.
+SANDBOX = (
+    names.RUNTIME,
+    names.IMAGE_DIGEST,
+    names.ISOLATION_LEVEL,
+    names.NETWORK_POLICY_SHA256,
+)
+NO_CELL = "no cell started in this run"
 
 
 class RunKind(StrEnum):
@@ -105,17 +119,24 @@ class Run:
         self._clock = clock
         self._state = state
         self._started = utc_text(clock())
+        self._before = ledger.head().seq
 
     def finish(self, conditions: Mapping[str, Any], results_sha256: str) -> bytes:
         """Signs the manifest and records it in the ledger.
 
-        The conditions are candidate, sandbox, models, harness, machine_class, machine
-        and operator. If the code is no longer the clean commit the run started from, or
-        a field is missing, the ledger gets a refusal and nothing is signed.
+        The conditions are candidate, models, harness, machine_class, machine and
+        operator. The sandbox comes from the ledger. If the code is no longer the clean
+        commit the run started from, a field is missing, or the cells had not all the
+        same sandbox, the ledger gets a refusal and nothing is signed.
         """
         state = _clean_state(self._ledger, self._run_id)
         if (state.commit, state.tree) != (self._state.commit, self._state.tree):
             _refuse(self._ledger, self._run_id, [Finding(Reason.COMMIT_CHANGED, "")])
+        if names.SANDBOX in conditions:
+            finding = Finding(Reason.FIELD_UNKNOWN, names.SANDBOX)
+            _refuse(self._ledger, self._run_id, [finding])
+        last, *new = self._ledger.entries(self._before)
+        last = new[-1] if new else last
         content = {
             **conditions,
             names.FORMAT: FORMAT,
@@ -128,8 +149,9 @@ class Run:
                 names.TREE: state.tree,
                 names.STATE: CLEAN,
             },
+            names.SANDBOX: self._sandbox(new),
             names.RESULTS_SHA256: results_sha256,
-            names.LEDGER_HEAD: self._ledger.head()._asdict(),
+            names.LEDGER_HEAD: {n: last[n] for n in (names.LEDGER, names.SEQ, names.HASH)},
         }
         try:
             _check_manifest(content, "manifest")
@@ -140,6 +162,26 @@ class Run:
         signed = self._ledger.sign(content, Purpose.RUN_MANIFEST)
         self._ledger.append(Kind.RUN_MANIFEST, {names.MANIFEST: parse_canonical(signed)})
         return signed
+
+    def _sandbox(self, entries: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+        """What the cells of this run had in common, which must be all of it.
+
+        A cell that does not say whose it is counts too, so that none is left out.
+        """
+        cells = [
+            entry[names.BODY]
+            for entry in entries
+            if entry[names.KIND] == Kind.CELL_STARTED
+            and entry[names.ATTRIBUTION].get(names.RUN_ID, self._run_id) == self._run_id
+        ]
+        if not cells:
+            return {name: {fields.NOT_APPLICABLE: NO_CELL} for name in SANDBOX}
+        if any(cell[names.FIREWALL_RULE] != FirewallRule.VERIFIED for cell in cells):
+            _refuse(self._ledger, self._run_id, [Finding(Reason.FIREWALL_RULE_MISSING, "")])
+        first, *others = [{name: cell[name] for name in SANDBOX} for cell in cells]
+        if any(other != first for other in others):
+            _refuse(self._ledger, self._run_id, [Finding(Reason.SANDBOXES_DIFFER, "")])
+        return first
 
 
 def start_run(

@@ -1,0 +1,43 @@
+{
+ "format": "factory-cell-policy/1",
+ "runtime": {
+  "name": "apple-container",
+  "version": "1.8.0",
+  "isolation_level": "kernel-per-cell"
+ },
+ "kernel": {
+  "file": "vmlinux-6.18.56-208-debug",
+  "sha256": "98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511",
+  "source": {
+   "archive": "https://github.com/kata-containers/kata-containers/releases/download/4.3.1/kata-static-4.3.1-arm64.tar.zst",
+   "sha256": "2c5bf7cde334ad5307d482f45cceda496f91c9b6b96f5278c47f4f4eac1bbae6",
+   "member": "opt/kata/share/kata-containers/vmlinux-6.18.56-208-debug"
+  }
+ },
+ "base": {
+  "reference": "docker.io/library/python@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0",
+  "manifest": "sha256:078a9749779e596fb8de1df43eec3501f730393f537766141fddf557b376d179"
+ },
+ "image_digest": "sha256:bdff1f8b2c95d4eb66b5f663c71858febaea91cfc726b2c249ddbe7414dc9f2b",
+ "network": {
+  "subnets": "10.213.0.0/16",
+  "subnets_v6": "fd7c:2665:c1d5::/48",
+  "first_bridge": 100,
+  "last_bridge": 163
+ },
+ "ports": {
+  "gateway": 18401,
+  "broker": 18402,
+  "names": 18403
+ },
+ "limits": {
+  "cells": 2,
+  "memory_mib": 2048,
+  "processors": 2,
+  "processes": 512,
+  "open_files": 4096,
+  "workspace_mib": 1024,
+  "attempts": 3,
+  "seconds": 3600
+ }
+}

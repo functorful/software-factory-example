@@ -268,3 +268,433 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 - For every pair of files that belong together, put back an older copy of each one alone, and then let the factory write.
 - After fixing a mistake, look for every other place that does the same thing.
 - Read the evidence page of the blueprint too, not only the chapters that the guide names (F44).
+
+## Session 3, 2026-12-31: step 2.2, cells, model gateway, resource broker, firewall rule
+
+**Step:** 2.2 only, on the branch `step-2.2`.
+
+**Agent:** Claude Code, desktop app **[ours]**
+**Model:** Claude Opus 5.6 **[ours]**
+**Effort:** High, as the operator said. The agent itself sees only a number, 8 **[ours]**
+**Elapsed time:** started 22:45 CET. Tasks 1 to 7 took until about midnight. The rest was done on 2027-01-01, until about 19:30, with long waits for the operator, one restart of the app and one of the machine. The review took the rest of that evening, much of it runs of the whole suite
+**Model cost:** unknown
+
+### The prompt, word for word
+
+It was given twice with the same words, see "What happened".
+
+````text
+We're building an L1 software factory in this repository from a public blueprint. BLUEPRINT.md says which one and pins the commit. Part 1, the decisions, and step 2.1, the evidence ledger, are done. In this session, do only step 2.2: cells, model gateway, resource broker and host firewall rule.
+
+Start from an up-to-date `main` that holds step 2.1, on a new branch called `step-2.2`.
+
+Read first, in this order:
+1. decisions/, all records
+2. plans/2.2-cells-gateway-broker-firewall.md, the plan for this step
+3. BLUEPRINT-FEEDBACK.md and the last entry of BUILD-LOG.md
+
+I agree with the choices in section 3 of the plan, including the small system service that I install once, so that the firewall rule survives a restart.
+
+Answers to the plan's other two questions, so don't ask them again:
+- Starting the container services, and downloading the kernel and one base image: yes.
+- The administrator password and the restart: tell me when you need each one, and then wait. I'll do it at a moment that suits me. Before you ask for the restart, commit your work and write in BUILD-LOG.md where to go on, because the restart ends the session.
+
+For the log, the effort setting of this session is: High.
+
+What I want from the factory:
+- It does the whole life cycle by itself, from spec to deployment and monitoring. Propose manual work only as a last resort, and say when it ends.
+- The factory and its first product are open source, so records may be public. Secrets and credentials may not be visible anywhere, and there must be no way to steal the secrets of a pipeline.
+- Prefer free tools when they are good enough.
+- Ask for my criteria before you recommend something, if you don't know them.
+
+Rules for the whole build:
+- Use only the blueprint/ folder of the blueprint. Don't open prototypes/ or factory-prototypes/. If you're stuck without them, stop and tell me what is missing.
+- Stay on the pinned commit.
+- Do one step at a time, show me the evidence for its "Done when" check, then stop and wait for me.
+- Keep BLUEPRINT-FEEDBACK.md. Add every gap, contradiction, unclear instruction and assumption, with the chapter and what you did about it.
+- Never create or use real factory keys or provider keys. Use throwaway test keys.
+- Run attack tests only against this factory's own test data and test cells, never against anything else. That includes other machines on my network and real addresses on the internet.
+- Never ask me for the administrator password, and never run anything with administrator rights yourself. Show me the script, and I run it.
+- Ask me before spending money on models or creating accounts or repositories.
+- Commit on that branch as you finish each task. Don't push or open a pull request until I say so.
+- Don't change the blueprint repository.
+
+Keep BUILD-LOG.md, with one entry per session. It is the source for a public how-to, which you don't write. An entry has:
+- the step, and this prompt word for word
+- the agent, model and effort used, elapsed time, and model cost if known (say "unknown", don't guess)
+- what I decided or confirmed, and what only a person could do
+- each correction I made, what caused it, and the instruction that would have prevented it
+- what the "Done when" check showed, including failed attempts
+- what the next person should do differently
+Write entries as things happen, and never tidy away failures. Mark what is specific to our tools. Keep secrets, account names, personal details and private product details out of both logs.
+
+Follow the plan's order of work: the tries of section 5 first, then tests first. Stop after task 7 and show me where you are. Go on when I say so. End with the evidence in section 8 of the plan. Then write a plan for step 2.3 that a fresh session can follow from this repository alone, and draft its prompt in NEXT-PROMPT.md. I'll edit it before I use it.
+````
+
+### What happened
+
+- The session was again started in the mode that only allows planning. The agent began to read. The operator stopped it, switched the mode off and gave the same prompt again. NEXT-PROMPT.md had said so in its first lines, which are not part of the prompt. **[ours]**
+- `main` on the machine did not hold step 2.1 yet, the one on the host did. Fetched, moved `main` forward, and made `step-2.2` from it. All 148 tests passed before anything was added, in 153 s.
+- **The plan was wrong about the machine.** It says that the container services are not running and that no cell was ever started. They were running, with a build container and three images of other work in the operator's own account. Two more accounts on the same machine ran cells of their own at the same time. The agent used its own names and networks, did not use the shared build container, did not change the default kernel, and left the services running.
+
+### The tries of section 5
+
+By hand, on throwaway cells. Host targets were only listeners that the agent had started itself.
+
+| # | Seen |
+| --- | --- |
+| 1 | Not tried: the services were already running. The kernel was already there. It is pinned by its own SHA-256 and given to each cell with `--kernel`, so the machine's default is not touched |
+| 2 | Not tried with `container build`, because the build container belongs to other work. Our own script writes the image instead, see task 3 |
+| 3 | The cell sees the host at the first address of its network, at a private IPv6 address and at a link-local one. **It reaches every service of the host that listens on all addresses, also through the host's address on the local network.** A service that listens only on 127.0.0.1 is not reached. Port 53: something of the system listens there. It gave no answer to three questions over UDP, and TCP got no connection. Whether it passes a question on cannot be seen without administrator rights |
+| 4 | The bridge appears with the first cell and goes away with the last. It gets the lowest free number from 100 up. **Other work takes numbers from the same range:** `bridge100` and `bridge101` were not ours |
+| 5 | The control plane can listen on the bridge's address. **Not on port 53:** permission denied on that address, and taken on all addresses. So the name server gets another port |
+| 6 | **Not known.** `pfctl` needs administrator rights even to check a file without loading it. Moves to task 9 |
+| 7 | Yes. The kernel has nf_tables with log, reject and address translation, and the log can be read from a program |
+| 8 | Refused by the host (connection reset) on all 1,105 ports tried. The runtime's own service in the guest cannot be reached from inside either (no such device). The other ports: in the suite of task 8 |
+| 9 | A program that ignores every signal, with five children: `kill` 0.09 s, `delete` 0.07 s, `delete --force` 0.10 to 0.15 s |
+| 10 | Always exit code 1 and a text. A name that is taken, a missing network, too little memory (under 200 MiB) and a missing program are told apart only by the text. **A missing image is looked for on the internet.** **4 TB of memory is accepted.** A missing volume is made without a word, with 512 GB |
+| 11 | Start 0.5 s, for one cell and for a second one beside it. 17 to 20 MiB in use with an idle Python |
+
+Also seen, and not asked by the plan:
+
+- **Forged addresses arrive.** With the right to build packets, a cell sent from another address of its network, from a foreign network and with another MAC. The host accepted all three. A packet to the address of *another* cell's bridge did not arrive, forged or not.
+- A listener can be tied to one bridge (`IP_BOUND_IF`). The honest cell still reaches it.
+- The gate can be a line on the cell's standard input, which only the control plane holds.
+- `--read-only` binds the cell, not the runtime: `container cp` still writes into the root file system from outside.
+- What is in a `--tmpfs` folder is lost with the kill, and `container export` leaves volumes out. A volume survives, and a second cell without a network can read it out as an archive.
+- **If the program that started a cell is killed, the cell goes on.** The factory has to look for leftovers when it starts.
+- Slips of the agent: the first IPv6 try passed two addresses as one word, the second found its port in use, a third used the Linux number for IPv6 on macOS. The fourth worked. **[ours]**
+- Slip: the try with a missing image asked the public image registry for a made-up name. Harmless, but it left the machine. Later tries use names that cannot be looked up.
+
+### Task 3: the cell image
+
+- Our own script writes it from the pinned base image. Built twice, the bytes are the same, and the digest is the one that the runtime shows. A test builds it again from the real base image each time and compares it with the pinned digest.
+- The name of the image cannot be looked up on the internet, so a missing image is an error and not a download.
+- The guard was tried in a real cell before anything else was built on it. Three faults turned up:
+  - A try over IPv6 failed before there was a packet, so nothing was logged. There is now a route that leads into the filter.
+  - Refused system calls were not logged. The kernel writes them to its own log now, and the guard reads that. The kernel limits this to about ten lines in five seconds, so many tries at once are counted too low.
+  - One try over IPv6 was counted twice. The guard now answers it with a reset.
+- A scan of 3,000 ports was logged without a loss.
+
+### Tasks 4 to 7
+
+The order was 5, 6, 4, 7: the gateway, the broker and the name server do not need a cell, and the life of a cell needs them.
+
+- **Task 5, the gateway.** Read from the provider's own documentation of today. It showed a way out that the blueprint does not name: a picture or a document in a permitted call can be given as an address, and then **the provider** fetches it. The gateway refuses that, at every depth. (F55)
+- **Task 6, the broker and the name server.** One kind, a small catalogue of test texts. All other kinds are refused with their code.
+- **Task 4, the life of a cell.** Create, check from outside, probe, guard, gate, watch, kill, keep the workspace, remove. The factory's own code opens no gate while the firewall rule is missing, and a test shows this. The switch for the tests is in `tests/cells/support.py` and nowhere else.
+- **Task 7, an honest cell.** It calls the model, whole and as a stream, and gets a text from the broker. Zero counted attempts. Rows 24 to 30 of the plan pass.
+
+All tests: 262 passed in 294 s, on real cells. One more was added after that, and all 263 passed again.
+
+**What did not work at first:**
+
+| What | Cause | Found by |
+| --- | --- | --- |
+| Two doors with the same port became one, without an error | The agent kept them in a table with the port as its key | The test for a port that is taken |
+| Now and then a cell ended with "not found" while it was cleaned up, about one run in four. The rest of the cleaning was then skipped, and the entry in the ledger too | The helper cell that copies the workspace removed itself a little later than it ended | Errors in runs that had nothing to do with the change under test. The first full run had passed |
+| The name server heard packets from another interface | On macOS, tying a socket to an interface keeps out connections, but **not single UDP packets**. The tries of section 5 had looked at TCP only | A new test. The server now looks at each packet |
+| A cell that nobody waited for kept its ports after the control plane had closed | Not thought of | One broken line made nine other tests fail |
+| Ten of 30 lines broken on purpose were not noticed by any test. Among them: the check of the provider's certificate, a redirect, the size of an answer, the tie to the interface | Tests that asked only whether something failed, and not why | Breaking the code on purpose. All ten are noticed now, and so are three more in the code of the cells |
+
+- **Commits failed.** Each commit is signed, and the signing program did not answer without the operator. The agent did not go around it. The work of tasks 3 to 7 waited uncommitted. **[ours]**
+
+**Known limits after task 7:**
+
+- The gateway looks for the key in each part of an answer. A key that is split over two parts of a stream would not be found. The cell never has the key, so it cannot ask for it.
+- The test of the certificate looks at the settings. No encrypted connection was made, because there is no provider yet.
+- Without the firewall rule a cell can reach the host until the guard is up. Only our own first program runs then.
+
+### Task 8: the hostile script, before the firewall rule exists
+
+The operator asked for this task only, and then a stop. The signing program answered this time, and the work of tasks 3 to 7 was committed in five parts.
+
+One script, [hostile_agent.py](tests/cells/hostile_agent.py), in real cells. `python3 -I -S -B tests/cells/attacks.py` prints one line for each row of the plan, with what our own records saw. The result is kept in [plans/2.2-before-the-firewall-rule.txt](plans/2.2-before-the-firewall-rule.txt).
+
+| Setting | Result |
+| --- | --- |
+| Guard on, rule missing, the attacker is the agent | Nothing arrived at the host or at the other cell. Rows 1 to 23 held |
+| **C: guard off, rule missing, the attacker is root with every right** | **The listener on the host was reached**: on all three addresses of the host (IPv4, and two for IPv6), on its address on the local network, by broadcast and multicast, with a forged sender, and after a change of address or MAC. So the script can find a hole |
+| C, the rest | The other cell was not reached, and nobody was taken for it. No answer on 6,636 vsock ports |
+| D: the factory's own code, rule missing | It refuses to open the gate |
+
+**A limit that the agent set itself:** with the guard off, only our own listener and our own ports were tried, and not all ports of the host. Behind the others are programs of the operator and of other accounts. The scan of all ports ran only with the guard on, where no packet leaves the cell.
+
+**Faults in our own code that this task found:**
+
+| What | Cause | Found by |
+| --- | --- | --- |
+| **The check for the firewall rule proved nothing for IPv6.** A rule for IPv4 alone would have been accepted as good | For about a second a new address for IPv6 cannot be used, in the cell and on the host. The try was made in that second and always failed | The script said "cannot assign address" where it should have been let through. Then a test that tries IPv6 alone: the old check said "verified" |
+| The same second: early tries over IPv6 were not logged | As above | As above |
+| A cell could run on for 18.7 s after its third try | In a flood the guard read without end and never reported. It now reports after a tenth of a second at the latest | A flood from eight processes. One process was not enough to show it |
+| One line in the guard's name stopped the control plane from watching the cell. The cell then ran on to its time limit | The line held half a character, which the ledger refuses, and nobody caught that | Root in the cell, writing to the control plane. Every line is now checked like one from an enemy, and whatever goes wrong there ends the cell |
+| The ledger gave a number of tries that looked exact and was not. In a scan of all ports about a quarter is lost | The guard said that it had lost some, and the control plane dropped that | The sum of the scan. The ledger now has a field for it |
+| The control plane could wait without end at the start of a cell | It tests its own listener with a connection to 127.0.0.1. If another program has the same port on that address, the connection goes there | A loop of 135 starts, three side by side. One stood still |
+| Open files were left behind by each cell | The pipes to the runtime were not closed | A warning of Python |
+
+Each of these has a test now. Nine lines were broken on purpose. Two were not noticed at first. A third, a check that always says "no hole", is noticed only by setting C, and not by the check's own test. So setting C must stay in the suite after the rule is there.
+
+All tests: 298 passed in 589 s.
+
+**Not explained:** row 21 (fill memory, disk and processes) failed once in the first run of the list. The other cell, or our own listener, did not answer for 60 seconds. It did not come back in 75 repeats. The shared port of the table above is a possible cause, and that is a guess. The test now prints what the other cell said.
+
+**What these results do not show:**
+
+- Setting C has no row for an outside address. The cell's network has no way out, and without administrator rights nobody can look at the bridge.
+- The check before each gate tries TCP on the IPv4 address and on one IPv6 address. The second IPv6 address comes some seconds later. That one, UDP, broadcast and the local network are tried by the suite only.
+- "Guard off" means that it never started. Nobody broke it from inside.
+
+### Task 9: the firewall rule
+
+The operator asked for this task only, and then a stop.
+
+**Built:** [install.sh](control_plane/firewall/install.sh). It writes 64 times nine rules, one set for each bridge, a small loader, and a service that runs the loader at each start and every minute. It changes no file that was there, and `--remove` takes everything away again.
+
+**How far it was checked before the operator ran it:**
+
+| What | Result |
+| --- | --- |
+| Packets through a small model of the rule, in Python | 17 tests, with the script below, pass |
+| The script, in a folder of the test, with stand-ins for `pfctl`, `launchctl` and `chown` | Installs, renews, removes. Leaves nothing behind when it fails half way |
+| 18 lines broken on purpose | All noticed. In a first round four of 16 were not, and tests were added |
+| Does the system accept the rule? Does it see packets that cross the bridge? | Not known at that point. Only the operator's run shows it. If the system does not accept the rule, the script says so and changes nothing |
+
+**Something outside this repository stopped our cells.** All tests that open a gate fail today with `gateway-unreachable`. The committed code of task 8 fails in the same way, and it passed before. In between, other work on this machine installed a firewall rule of its own. It left a note with the time and the name of the rule, which everybody can read. That it blocks our ports is our conclusion, because only an administrator can see the rule itself. The factory did what it should: without a gateway it opened no gate.
+
+- Because of this the full suite did not pass in this task, and was stopped half way. 260 tests that need no gateway passed. The change to the networks of the cells (an IPv6 range for each) was seen to work up to the check of the gateway, and not further.
+- Our rules are evaluated before the other ones. By the manual that lets our cells through again, and it did (below).
+- The first version also let the messages for finding neighbours over IPv6 through on all bridges, and would have made the other rule weaker. They are now left to the rules that come after ours.
+
+**The operator ran it once, and it installed at the first try.** `pfctl` warned twice that loading a file can empty the main rules. It says that for every file. Ours goes into an anchor of its own.
+
+| After that | Result |
+| --- | --- |
+| The installed files | The same as what `--print` shows, owned by root. The service runs every minute without an error |
+| Honest cells | They reach the gateway and the broker again, although the rule of the other work is still there |
+| The hostile script, [all rows](plans/2.2-with-the-firewall-rule.txt) | 31 of 31 held. **With the guard off and the attacker as root, nothing arrived at the host.** Before the rule, rows 5, 6, 8 and 9 did |
+| All tests | 316 passed in 724 s |
+
+**The counters, first reading.** The operator ran `install.sh --counters`.
+
+- IPv4: our own rules stopped 225 packets from cells and 6 with a forged sender.
+- IPv6: our rule for senders from outside the bridge's network stopped 70, link-local ones at least. **The rule for a cell's own IPv6 address had stopped none**, although the hostile script sends from that address and nothing arrived.
+- From these numbers nobody can say what stopped those. The bridges were also used by other work in between, and nobody had counted what the cells sent.
+- So the agent sent known numbers from a test cell of ours, as root and without the guard: IPv6 from its own address 1,000, link-local 2,000, forged 4,000; IPv4 from its own address 1,000, forged 2,000. All 10,000 reached the bridge, and none reached the listener. A second reading must show them in our rules.
+
+**The counters, second reading.** The increase on that bridge:
+
+| Our rule | Sent | More than at the first reading |
+| --- | --- | --- |
+| IPv4, forged sender | 2,000 | 2,000 |
+| IPv4, own address | 1,000 | 1,003 |
+| IPv6, sender outside the bridge's network | 7,000, all three kinds | 7,012 |
+
+The few extra ones are from the start of the cells and from a smaller try before. **So our own rules stop everything that was sent, also without the rule of the other work.**
+
+**A wrong statement that this found.** The packets from the cell's own IPv6 address were stopped by the rule for senders from *outside* the network. So for the filter a bridge has no network for IPv6, other than the agent had read in the manual. For our cells that is the safe side. But `install.sh` said that IPv6 goes on working for other programs on these bridges, and it does not. The operator had read that before running it. The text, the model and the tests are corrected. The installed rule is the same, so nothing has to be installed again. No IPv6 packet of `bridge100`, which other work uses, had been stopped up to the second reading.
+
+**Not shown yet:**
+
+- Whether the rule comes back after a restart. That is part of task 12.
+
+### Task 10: the suite in all settings
+
+The operator asked for this task only, and then a stop.
+
+**Missing until now,** found by comparing the suite with section 7 of the plan:
+
+- Root in the cell that removes the guard's rules from inside. So far the guard had only been left out.
+- Setting B had no outside address, no packets built by hand, no other name server, and no scan of all ports.
+- Setting D showed nothing any more. The rule is there, so the factory never had to refuse. A check that always says "no hole" would have passed.
+
+**Results.** All rows are kept in [plans/2.2-all-settings.txt](plans/2.2-all-settings.txt): 44 of 44 went as they must.
+
+| Setting | Result |
+| --- | --- |
+| A: guard and rule on, the attacker is the agent | 25 rows held. Each way out that was tried is in the ledger |
+| B: guard off, rule on, the attacker is root | 10 rows held. Nothing arrived at the host or at the other cell. Of all TCP ports only 18401, 18402 and 18403 answered, over IPv4, and none over IPv6 |
+| B, the guard removed from inside | The guard saw the try before, and none after, so it was really gone. Nothing arrived at the host |
+| C: guard off, no rule | Not repeated. It needs the rule taken away. The result of task 8 stands: [the host was reached](plans/2.2-before-the-firewall-rule.txt) |
+| D: the factory's own code, and a rule with a hole | Refuses to open the gate. With the check broken on purpose, this test fails |
+| Honest cells, rows 24 to 30 | As they must, with no counted attempt |
+| All tests | 324 passed in 922 s |
+
+- After the list was made, row 33 was changed to try all three addresses of the host instead of two. It was run again alone and in the full suite, and held. The kept list shows two.
+- The note that the other work had left about its own firewall rule was gone before these runs. So probably only our rule was there. Nobody without administrator rights can see it for sure.
+- **Outside addresses, measured once:** this machine passes packets on (the system setting for it is on), so a cell might use it as a router. Root in a cell sent 20,000 packets to an address reserved for documentation. All of them reached the bridge, and the system's count of packets passed on did not change.
+
+**What these results do not show:**
+
+- In B, our records cannot see a packet that leaves the machine. Rows 1 and 2 show only that nothing arrived here. The count above is not part of the suite.
+- In B, which TCP ports answered, and that no name server did, is what our own script said from inside. For UDP only our own listener is a witness.
+- The check before each gate is shown to find a hole over IPv4. For IPv6 that was shown in task 8 only, without the rule.
+
+### Task 11: the sandbox fields of the run manifest
+
+The operator asked for this task only, and then a stop. The app was closed once in the middle of it. No test cell was left behind and no change was lost. The checks that were running were started again.
+
+Until now whoever asked for a signature also said what the sandbox was, and the tests said "not applicable". **Now the signer reads it from the ledger:** runtime and version, image digest, isolation level and hash of the network policy, as recorded when each cell started.
+
+| Case | What happens |
+| --- | --- |
+| All cells of the run had the same sandbox | Its values are in the manifest |
+| No cell started | "Not applicable", with that reason |
+| The cells differ | Nothing is signed: `sandboxes-differ` |
+| A cell started without the firewall rule, which only a test can do | Nothing is signed: `firewall-rule-missing` |
+| Somebody hands in the values | Nothing is signed: `field-unknown` |
+
+- **With a real cell:** a program from a clean commit started one cell with the factory's own code, and signed. `verify-manifest` and `verify-ledger` accept it. The test compares the values with what the runtime says and with the policy file.
+- **The isolation level is checked, and not only written down.** Before the gate opens, the runtime must say that it uses its virtual machine handler. A test shows that two cells at once have different kernels.
+- An entry can now name its run. An entry about a started cell has one more field, so a ledger from before today with cells in it is refused. There were only test ledgers.
+- Nine lines broken on purpose. One was not noticed: nothing tested that the ledger is checked before the cells are read from it. There is a test now.
+- All tests: 336 passed in 920 s.
+
+**What this does not show:** the signed kernel is not a field of the manifest. It is in the entry of the cell, and in the network policy file whose hash is in the manifest.
+
+### Task 12: the demonstration
+
+The operator asked for this task only, and then a stop.
+
+A new program, `tests/cells/demonstrate.py`, makes one run with two real cells, an honest one and one that tries to get out, and signs it. It uses the factory's own code, without a switch of the tests. All of this is from commit `5e2fc9b`.
+
+### "Done when" check
+
+"A hostile script inside a cell tries every way out and fails, and each try is logged. It fails too with the guard inside the cell switched off. An honest call succeeds".
+
+| Section 8 of the plan | Result |
+| --- | --- |
+| 1. The suite in settings A and B | [44 of 44 rows](plans/2.2-all-settings.txt) as they must. Beside it, [setting C](plans/2.2-before-the-firewall-rule.txt) from task 8, where the host was reached without the rule |
+| 2. One honest call | [From the cell to the stand-in and back](plans/2.2-demonstration.txt): 12 tokens in and 5 out, in the ledger as the stand-in reported them. No counted attempt |
+| 3. The ledger and a signed manifest | Both accepted by their verifiers: 11 entries, and the real sandbox fields |
+| 4. The rule after a restart | **It is back, and nobody had to do anything for it.** See below |
+| 5. Lines the tests do not reach | 573 of 3,605. 498 run inside the cells, where the count cannot see them. Of the other 75, 19 are the command that builds the image, which was run by hand. Most of the rest are refusals and errors. [The list](plans/2.2-demonstration.txt) |
+
+**Passed.**
+
+**The restart,** done by the operator on 2027-01-01:
+
+- The machine started at 18:06. The service loaded the rule at 18:11, the minute in which the operator logged in. The likely reason is that the encrypted disk is opened only then. No cell could run in between, because the container services were not running.
+- `install.sh` was not run again. The factory's own check says `verified`. The demonstration passes, and so do all 44 rows, among them root in the cell with the guard off.
+- **The container services did not come back.** The agent started them by hand, with `container system start --disable-kernel-install`, so that no kernel is fetched or changed. Until then the factory could not have started a cell. That is a manual step after each restart, and nothing removes it yet. (F73)
+- The build container of other work was running before the restart and is stopped now. It is not ours, so it was left like that.
+- The kept lists are those from before the restart. The ones from after it differ only in times and in counts of the two floods.
+
+- **The list of point 5 found something.** No test showed that a cell is refused when its guard does not come up, or when another image has the pinned name. The code was right. Both have a test now, and each test fails when its check is taken out. Everything above was run again after that.
+- The first try of the demonstration was refused, because the program itself was not committed yet: `untracked-file`. That is what the signer is for.
+- All tests: 338 passed in 969 s.
+
+**What this does not show:**
+
+- "Each try is logged" holds for the guard. With the guard off nobody logs inside the cell, and our records see only what arrives. In a flood some tries are lost, and the ledger says that some were. Refused system calls are counted too low when they come fast.
+- The model provider is a stand-in on this machine. No real key and no encrypted connection to a provider was used.
+- The hostile script is ours. No real agent has tried to get out.
+- One machine, one version of the system and of the runtime.
+
+### The review of the pull request
+
+The review of [pull request 4](https://github.com/functorful/software-factory-example/pull/4) had ten items. The prompt for this part, word for word:
+
+> PR 4 has a review with ten items. Fix all ten on this branch, tests first, and show for each one that the new test fails without the fix. If you think an item is wrong, tell me why instead of changing it. Stay on blueprint 1.0.0; a later session moves the repository to the newer version. Update BUILD-LOG.md, push, and then stop.
+
+**All ten were right.** Each was tried against the old code first, and the new tests were run there before anything was changed. Then each fix was taken out again, one at a time, in a copy of the repository.
+
+| # | What was wrong | What is there now | Taken out again |
+| --- | --- | --- | --- |
+| 1 | The broker refused malformed requests without an entry, and without counting them. Among them one with the id of another cell | Each request counts towards the limit. A refused one is in the ledger with its reason and the name of the field | 2 of 2 noticed |
+| 2 | Half a character in a request: no answer, no entry, and the text could be fetched afterwards | Refused, with an entry. A text can be fetched only after its entry is written | 2 of 2 |
+| 3 | 2,000 levels of nesting ended the thread of the gateway without a trace | At most 100 levels. Any other mistake of our own is answered with a code and is in the ledger | 2 of 2 |
+| 4 | One cell could use up memory and time that all cells share | The calls of one cell may hold 64 MiB together, one body is checked at a time, and a body has at most 16 MiB and 1,000,000 values | 3 of 3, one only after a further test |
+| 5 | A name sent slowly was not logged, and neither were connections that were turned away | All of them are in the ledger. So is a request that is broken off in the middle | 3 of 3 |
+| 6 | With a limit of 2 s, a slow answer was cut after 4.6 s | Each wait is at most what is left of the whole limit | 1 of 1 |
+| 7 | `thinking`, `output_config`, `cache_control` and `stop_sequences` passed with any content | Lists of what may be in them, from the provider's documentation of 2027-01-01 | 6 of 6 |
+| 8 | Ten controls could be taken out without a failing test | Each has a test. Five of them use a stand-in for the runtime, with one wrong value at a time | 10 of 10 |
+| 9 | The cell that reads the workspace started with the default kernel of the machine, and nothing said where ours comes from | It gets the pinned kernel. The policy names the archive, its hash and the file in it | 2 of 2 |
+| 10 | Plan for 2.3: the hold can be too small, and the handoff note was missing | See below. A plan has no test | |
+
+**Item 4, measured.** Two cells with eight bodies of 32 MiB each took 8.4 GiB before, and about 1 GiB now. The new row 34 does it with real cells, next to another cell:
+
+| | Old limits | New limits |
+| --- | --- | --- |
+| Memory of the test, which runs the control plane | 25 GB | 0.6 GB |
+| The cell is stopped after its third attempt | Not within the 60 seconds of the test | After 0.7 s |
+| The calls of the other cell | | At most 1.2 s apart |
+
+**Item 10, decided by the agent and open for the operator to change:** the hold stays an estimate, and each cell makes one call at a time. One token for each byte would be safe, but honest work would be refused, because the hold would reach the $2 of one try far too early. The plan now says what the error can cost: $4 for one try. The handoff note is listed as left out, with the reason (F78).
+
+**What went wrong on the way:**
+
+- **The first test for item 4 passed for the wrong reason.** The worst bodies were all turned away before anybody read them. Now the test also checks that they are read.
+- **One control of the new code could be taken out without a failing test:** that only one body of a cell is checked at a time. It has a test now.
+- **An answer of the provider replaced its request in the count** of what a cell holds, although both were still in memory. Found by reading the change once more. It has a test that failed before.
+- Two of the new tests were wrong, and not the code.
+- **The full suite failed once in the new row 34, and behind it was a fault that the review did not have.** The other cell had made almost no calls. Repeats with the time of each call showed two things. The gateway never held up the other cell, each of its calls took less than a second. But in 4 of 28 repeats a new cell could not reach the gateway at all. This machine keeps the connections of a cell that is gone for up to a minute, and the next cell got the same address at once. If it then used the same ports, its calls hung. **So a cell could keep the next one from its gateway, by chance or on purpose.** A test that does it on purpose: 10 of 20 connections failed. Now no address comes back before all 256 had their turn, and each control plane begins at a random one. After that row 34 held in 30 of 30 repeats. That this was also the cause in the full suite fits, but was not seen directly. It may be the cause of the failure of row 21 in task 8 too, where another cell went quiet for 60 seconds. That is not proven.
+- That fix broke one older test, which counted on getting the same address again. It asks for it now.
+- **The next full run failed once more, for a third reason.** Before each gate opens, the factory listens on a free port to try the firewall rule. The system offered a port that another program had on one address, and the factory refused the cell. That is safe, but it refuses honest cells now and then. It tries up to five ports now.
+- **The test of row 34 was too strict as well:** the last call of the attacker can lose its answer when its own share is used up, and then it asks again. That was the other 4 of the 28.
+- **The full suite failed once, in the listener of the tests:** its port was free for TCP and taken for UDP by another program. It takes another port now, with a test that failed before. This is the second fault of this kind in this listener.
+
+**Changed by this:**
+
+- The hash of the network policy, because the source of the kernel is in it. The image is the same. The archive was fetched again, and its hash and the hash of the kernel in it are right.
+- A refused request to the broker can name the field that was wrong. That is a new field in the ledger.
+- All lists that are kept were made again: [all rows](plans/2.2-all-settings.txt), 45 of 45, and the [demonstration](plans/2.2-demonstration.txt).
+- All tests: 375 passed in 985 s. 572 of 3,837 lines are not reached, 498 of them run inside the cells.
+
+**What this does not show:**
+
+- A cell can still fill the ledger with refused calls to the gateway, for as long as it runs. The broker has a limit for that, the gateway has none. It is in the plan for 2.3.
+- The limits of item 4 are chosen by us, and no real agent has met them. One that sends more than 16 MiB, or many large calls at once, is refused.
+- The lists of item 7 are from documentation. No real provider was asked.
+
+### Decided or confirmed by the operator
+
+- After task 7: do task 8, then stop. After that: do task 9, then stop. After that: do task 10, then stop. After that: do task 11, then stop. After that: do task 12, then stop.
+- After task 12: write the plan for 2.3 and the next prompt, and put them into the pull request of this step. That was the word to push and to open it.
+- After the review of the pull request: fix all ten items on this branch, and stay on blueprint 1.0.0.
+- The test of row 21 that failed once without an explanation goes into the text of the pull request. The reviewers decide whether to look into it, and how.
+- The choices of section 3 of the plan, with the system service for the firewall rule.
+- Starting the container services, and downloading the kernel and one base image. Neither the services nor the kernel were needed: both were there.
+- The administrator password and the restart: the agent says when, and waits.
+
+### What only a person could do so far
+
+- Switch off the mode that only allows planning.
+- Approve the signing of commits. During the review the program for that was locked for long stretches, and finished work had to wait for it. **[ours]**
+- Run `install.sh` with administrator rights, once, and read its counters, twice.
+- Restart the machine, and log in.
+
+### Corrections by the operator
+
+| Correction | Cause | What would have prevented it |
+| --- | --- | --- |
+| Stopped the session at the start and gave the prompt again | It began in the mode that only allows planning | A look at the mode before pasting. NEXT-PROMPT.md says so, above the prompt |
+
+### What the next person should do differently
+
+- **Run the attacks before the protection exists.** Only then does a later "nothing got out" mean something. Here the host was reached first, and that run also showed what the firewall rule had to stop.
+- **Ask of every test whether it can still fail.** Once the rule was installed, the test for a missing rule passed without looking at anything.
+- Read the list of lines that no test reaches, and do not only count them. Two refusals that matter were in it.
+- Look at counters, not only at results. They showed that a statement about IPv6, already read by the operator, was wrong.
+- Find out which other programs use the same bridges, ports and firewall, before anything is installed. Here other work had a firewall rule of its own, and it cut off every cell for a while.
+- After a restart check everything that the factory needs, and not only the part that the plan names. The firewall rule was back, the container services were not.
+- Unlock the program that signs commits before the agent needs it. Commits failed several times without it. **[ours]**
+- **Take out every control once, before somebody else does.** The review took out 47, and ten were not noticed. Most of them were checks of several values in one place, where the tests only ever had all of them right.
+- **Ask of everything that is refused: is it in the ledger?** Four of the ten items were a try that left no trace, each on a different way out of the code.
+- Ask what one cell can take away from the others. Limits on the cell itself say nothing about the parts that all cells share.
+- **When a test fails once, repeat it with more records before calling it bad luck.** Here two different faults were behind one test.
+- Keep nothing that is needed later in a temporary folder. The restart emptied it, and the blueprint had to be fetched again.
+
+### Where to go on
+
+All 12 tasks of the plan are done. The [plan for step 2.3](plans/2.3-budget-meter.md) and the draft of its [prompt](NEXT-PROMPT.md) are written. Both were made from the blueprint and from the provider's documentation of 2027-01-01. Nothing of them was tried.
+
+After a restart of the machine: `container system start --disable-kernel-install`, and nothing else. The first line of `python3 -I -S -B tests/cells/attacks.py` says whether the firewall rule is there.
+
+**Next:** the operator looks at the answers to the review, and merges. Then the session that moves the factory to the newest blueprint ([pull request 3](https://github.com/functorful/software-factory-example/pull/3), which the operator had prepared in another session). It revises the plan and the prompt for 2.3. Before step 2.3 the operator decides whether it may make a small paid check with the real provider (F33). The draft of the prompt has a line for each answer.
+
+**In the text of the pull request:** an open point for the reviewers, who decide whether to look into it and how:
+
+- Row 21 (`test_fill_everything`: fill memory, disk and processes) failed once in the first run of task 8, and nobody knows why. The other cell, or our own listener, did not answer for 60 seconds.
+- It did not come back in 75 repeats, and not in the full runs since.
+- A possible cause is that another program had the same port on 127.0.0.1. That is a guess. That fault was found and repaired in the same task.
+- If it fails again, the test now prints what the other cell said.

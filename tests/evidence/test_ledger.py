@@ -152,6 +152,14 @@ class WhileOpenTest(LedgerTest):
         self.write_lines(lines)
         self.assert_append_refused(Reason.HASH_MISMATCH, MIDDLE)
 
+    def test_entries_are_read_only_from_a_good_ledger(self):
+        self.assertEqual(self.entries(), self.ledger.entries())
+        self.assertEqual(self.entries()[MIDDLE:], self.ledger.entries(MIDDLE))
+        lines = self.lines()
+        lines[MIDDLE] = lines[MIDDLE].replace(b"run-3", b"run-8")
+        self.write_lines(lines)
+        self.assert_refused(Reason.HASH_MISMATCH, self.ledger.entries, LAST)
+
     def test_old_copy_put_back(self):
         old = self.ledger_file.read_bytes(), self.head_file.read_bytes()
         self.ledger.append(Kind.RUN_REFUSED, refused_run(7))
