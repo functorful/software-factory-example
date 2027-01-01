@@ -14,8 +14,8 @@ from unittest import mock
 
 from control_plane.cells import build, cell as cell_module
 from control_plane.cells.cell import (
-    BROKER_URL, CELL_ID, GATEWAY_URL, TASK_ID, Cell, Cells, hears_itself, listen_everywhere,
-    usable_addresses,
+    BROKER_URL, CELL_ID, GATEWAY_URL, GUARD_ORDER, TASK_ID, Cell, Cells, hears_itself,
+    listen_everywhere, usable_addresses,
 )
 from control_plane.cells.errors import CellReason
 from control_plane.cells.policy import Policy
@@ -51,6 +51,8 @@ while True:
 """
 SLEEP = "import time; time.sleep(600)"
 FOREIGN_SUBNET = "fd00:0:0:1::/64"
+OTHER_DIGEST = "sha256:" + "1" * 64
+UNKNOWN_ORDER = "no-such-order"
 MANY_TRIES = """
 import socket, time
 for port in range(1, 10):
@@ -171,6 +173,19 @@ class RefusedTest(CellTest):
         self.assert_start_refused(CellReason.IMAGE_MISSING, image_digest=f"sha256:{other}")
         self.assert_start_refused(CellReason.KERNEL_CHANGED, kernel_sha256=other)
         self.assert_start_refused(CellReason.KERNEL_CHANGED, kernel_file="none")
+
+    def test_another_image_under_the_pinned_name(self):
+        self.cells.runtime = type(self.runtime)()
+        self.cells.runtime.image_digest = lambda reference: OTHER_DIGEST
+        self.assert_start_refused(CellReason.IMAGE_CHANGED)
+
+    def test_a_guard_that_does_not_come_up(self):
+        class CellWithoutGuard(CellWithoutRule):
+            def _order(self, words: str) -> None:
+                super()._order(words if words != GUARD_ORDER else UNKNOWN_ORDER)
+
+        self.cells._cell = lambda *what: CellWithoutGuard(self.cells, *what)
+        self.assert_start_refused(CellReason.GUARD_MISSING)
 
     def test_a_network_that_the_firewall_rule_does_not_know(self):
         create = self.runtime.create_network

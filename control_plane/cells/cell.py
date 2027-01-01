@@ -47,6 +47,8 @@ BROKER_URL = "FACTORY_BROKER"
 CELL_ID = "FACTORY_CELL"
 TASK_ID = "FACTORY_TASK"
 
+GUARD_ORDER = "guard"
+
 _FIRST_PROGRAM = ("python3", "-I", "-S", "-B", "/factory/init.py")
 # Only until the gate opens. The guard gives them up before that.
 _RIGHTS = ("CAP_NET_ADMIN", "CAP_SETGID", "CAP_SETPCAP", "CAP_SETUID")
@@ -200,7 +202,7 @@ class Cell:
         bridge, addresses = self._bridge()
         self._open_doors(bridge)
         rule = self._check_ways_out(addresses)
-        self._order("guard")
+        self._order(GUARD_ORDER)
         self._expect(events.GUARDED)
         return {
             names.RUNTIME: {
