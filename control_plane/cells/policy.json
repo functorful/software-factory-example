@@ -15,6 +15,7 @@
  "image_digest": "sha256:bdff1f8b2c95d4eb66b5f663c71858febaea91cfc726b2c249ddbe7414dc9f2b",
  "network": {
   "subnets": "10.213.0.0/16",
+  "subnets_v6": "fd7c:2665:c1d5::/48",
   "first_bridge": 100,
   "last_bridge": 163
  },

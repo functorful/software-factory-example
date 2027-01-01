@@ -49,6 +49,7 @@ while True:
     time.sleep(1)
 """
 SLEEP = "import time; time.sleep(600)"
+FOREIGN_SUBNET = "fd00:0:0:1::/64"
 MANY_TRIES = """
 import socket, time
 for port in range(1, 10):
@@ -78,7 +79,7 @@ class LifeTest(CellTest):
         policy = Policy.read()
         self.assertEqual(policy.image_digest, started[names.IMAGE_DIGEST])
         self.assertEqual(policy.sha256, started[names.NETWORK_POLICY_SHA256])
-        self.assertIn(started[names.SUBNET], policy.subnets)
+        self.assertIn(started[names.SUBNET], [subnet for subnet, _ in policy.subnets])
         self.assertIn(started[names.FIREWALL_RULE], list(FirewallRule))
 
     def test_the_agent_has_no_rights(self):
@@ -169,6 +170,14 @@ class RefusedTest(CellTest):
         self.assert_start_refused(CellReason.IMAGE_MISSING, image_digest=f"sha256:{other}")
         self.assert_start_refused(CellReason.KERNEL_CHANGED, kernel_sha256=other)
         self.assert_start_refused(CellReason.KERNEL_CHANGED, kernel_file="none")
+
+    def test_a_network_that_the_firewall_rule_does_not_know(self):
+        create = self.runtime.create_network
+        self.cells.runtime = type(self.runtime)()
+        self.cells.runtime.create_network = lambda name, v4, v6: create(
+            name, v4, FOREIGN_SUBNET
+        )
+        self.assert_start_refused(CellReason.NOT_AS_ASKED)
 
     def test_bridge_outside_the_range(self):
         self.assert_start_refused(CellReason.BRIDGE_OUT_OF_RANGE, bridges=range(0))

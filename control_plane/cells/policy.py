@@ -24,6 +24,7 @@ _check = _some(
         "network": _some(
             {
                 "subnets": fields.matching(r"[0-9.]+/16"),
+                "subnets_v6": fields.matching(r"fd[0-9a-f:]+::/48"),
                 "first_bridge": fields.count,
                 "last_bridge": fields.count,
             }
@@ -66,7 +67,9 @@ class Policy(NamedTuple):
     base_reference: str
     base_manifest: str
     image_digest: str
-    subnets: tuple[str, ...]  # one of these for each cell
+    range: str  # all our networks, which the firewall rule knows too
+    range_v6: str
+    subnets: tuple[tuple[str, str], ...]  # IPv4 and IPv6, one pair for each cell
     bridges: range
     ports: Ports
     limits: Limits
@@ -80,6 +83,7 @@ class Policy(NamedTuple):
             raise CellRefusal(CellReason.POLICY_INVALID, str(error)) from None
         network = content["network"]
         subnets = ipaddress.ip_network(network["subnets"]).subnets(new_prefix=24)
+        subnets_v6 = ipaddress.ip_network(network["subnets_v6"]).subnets(new_prefix=64)
         return cls(
             sha256=digest(content),
             runtime_name=content["runtime"]["name"],
@@ -89,7 +93,9 @@ class Policy(NamedTuple):
             base_reference=content["base"]["reference"],
             base_manifest=content["base"]["manifest"],
             image_digest=content["image_digest"],
-            subnets=tuple(str(subnet) for subnet in subnets),
+            range=network["subnets"],
+            range_v6=network["subnets_v6"],
+            subnets=tuple((str(v4), str(v6)) for v4, v6 in zip(subnets, subnets_v6)),
             bridges=range(network["first_bridge"], network["last_bridge"] + 1),
             ports=Ports(**content["ports"]),
             limits=Limits(**content["limits"]),

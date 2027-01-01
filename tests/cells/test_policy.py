@@ -16,7 +16,9 @@ class PolicyTest(unittest.TestCase):
 
     def test_the_real_one(self):
         policy = Policy.read()
-        self.assertEqual("10.213.0.0/24", policy.subnets[0])
+        self.assertEqual("10.213.0.0/24", policy.subnets[0][0])
+        self.assertEqual(256, len(policy.subnets))
+        self.assertTrue(all(v6.startswith("fd") for _, v6 in policy.subnets))
         self.assertIn(100, policy.bridges)
         self.assertEqual(3, policy.limits.attempts)
 

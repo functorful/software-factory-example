@@ -47,8 +47,9 @@ class Runtime:
     def delete_image(self, reference: str) -> None:
         self._run("image", "delete", reference)
 
-    def create_network(self, name: str, subnet: str) -> None:
-        self._run("network", "create", "--internal", "--subnet", subnet, name)
+    def create_network(self, name: str, subnet: str, subnet_v6: str) -> None:
+        ranges = ("--subnet", subnet, "--subnet-v6", subnet_v6)
+        self._run("network", "create", "--internal", *ranges, name)
 
     def networks(self) -> dict[str, dict[str, Any]]:
         return {network["id"]: network for network in self._json("network", "list")}

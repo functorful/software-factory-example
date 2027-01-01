@@ -444,9 +444,30 @@ All tests: 298 passed in 589 s.
 - The check before each gate tries TCP on the IPv4 address and on one IPv6 address. The second IPv6 address comes some seconds later. That one, UDP, broadcast and the local network are tried by the suite only.
 - "Guard off" means that it never started. Nobody broke it from inside.
 
+### Task 9: the firewall rule
+
+The operator asked for this task only, and then a stop.
+
+**Built, and not yet run with administrator rights:** [install.sh](control_plane/firewall/install.sh). It writes 64 times nine rules, one set for each bridge, a small loader, and a service that runs the loader at each start and every minute. It changes no file that was there, and `--remove` takes everything away again.
+
+**How far it was checked without administrator rights:**
+
+| What | Result |
+| --- | --- |
+| Packets through a small model of the rule, in Python | 17 tests, with the script below, pass |
+| The script, in a folder of the test, with stand-ins for `pfctl`, `launchctl` and `chown` | Installs, renews, removes. Leaves nothing behind when it fails half way |
+| 18 lines broken on purpose | All noticed. In a first round four of 16 were not, and tests were added |
+| Does the system accept the rule? Does it see packets that cross the bridge? | **Not known.** Only the operator's run shows it. If the system does not accept the rule, the script says so and changes nothing |
+
+**Something outside this repository stopped our cells.** All tests that open a gate fail today with `gateway-unreachable`. The committed code of task 8 fails in the same way, and it passed before. In between, other work on this machine installed a firewall rule of its own. It left a note with the time and the name of the rule, which everybody can read. That it blocks our ports is our conclusion, because only an administrator can see the rule itself. The factory did what it should: without a gateway it opened no gate.
+
+- Because of this the full suite did not pass in this task, and was stopped half way. 260 tests that need no gateway passed. The change to the networks of the cells (an IPv6 range for each) was seen to work up to the check of the gateway, and not further.
+- Our rules are evaluated before the other ones. By the manual that lets our cells through again. To be seen.
+- The first version also let the messages for finding neighbours over IPv6 through on all bridges, and would have made the other rule weaker. They are now left to the rules that come after ours.
+
 ### Decided or confirmed by the operator
 
-- After task 7: do task 8, then stop.
+- After task 7: do task 8, then stop. After that: do task 9, then stop.
 - The choices of section 3 of the plan, with the system service for the firewall rule.
 - Starting the container services, and downloading the kernel and one base image. Neither the services nor the kernel were needed: both were there.
 - The administrator password and the restart: the agent says when, and waits.
@@ -464,4 +485,10 @@ All tests: 298 passed in 589 s.
 
 ### Where to go on
 
-After task 8 the agent stops and waits. Next is task 9, the firewall rule. The operator reads `install.sh` and runs it with administrator rights. After that, `tests/cells/attacks.py` must say "held" in every row, also with the guard off.
+Task 9 waits for the operator, who reads `control_plane/firewall/install.sh` and runs it once with administrator rights. After that:
+
+1. The full suite, which could not pass before.
+2. `tests/cells/attacks.py` must say "held" in every row, also with the guard off.
+3. The operator runs `install.sh --counters`. It must show that our own rules stopped the attacks, and not those of other work.
+
+Then task 10.

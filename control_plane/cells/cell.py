@@ -6,6 +6,7 @@ so whatever goes wrong until then is a CellRefusal and no failed attempt.
 
 import fcntl
 import hashlib
+import ipaddress
 import os
 import queue
 import secrets
@@ -163,6 +164,7 @@ class Cell:
         self.name = cells.prefix + cell_id
         self.address = ""
         self.gateway_address = ""
+        self._subnets: list[str] = []
         self._cells = cells
         self._policy = cells.policy
         self._runtime = cells.runtime
@@ -237,17 +239,18 @@ class Cell:
         taken = {address.rsplit(".", 1)[0] for _, address in _addresses("inet")}
         for network in self._runtime.networks().values():
             taken.add(network["status"]["ipv4Subnet"].rsplit(".", 1)[0])
-        for subnet in self._policy.subnets:
+        for subnet, subnet_v6 in self._policy.subnets:
             start = subnet.rsplit(".", 1)[0]
             if start in taken:
                 continue
             try:
-                self._runtime.create_network(self.name, subnet)
+                self._runtime.create_network(self.name, subnet, subnet_v6)
             except CellRefusal as refusal:
                 if "overlaps" in refusal.detail:
                     continue  # another cell was faster
                 raise
             self.gateway_address = f"{start}.1"
+            self._subnets = [subnet, subnet_v6]
             return subnet
         raise CellRefusal(CellReason.NO_FREE_NETWORK)
 
@@ -296,6 +299,11 @@ class Cell:
             "published": made["publishedPorts"] + made["publishedSockets"],
             "open to the host": [made["ssh"], made["virtualization"], made["rosetta"]],
             "network mode": network["configuration"]["mode"],
+            # The firewall rule knows our cells by these.
+            "subnets": [
+                str(ipaddress.ip_interface(network["status"][name]).network)
+                for name in ("ipv4Subnet", "ipv6Subnet")
+            ],
             "gateway": place["ipv4Gateway"],
             "memory": made["resources"]["memoryInBytes"],
         }
@@ -309,6 +317,7 @@ class Cell:
             "published": [],
             "open to the host": [False, False, False],
             "network mode": "hostOnly",
+            "subnets": self._subnets,
             "gateway": self.gateway_address,
             "memory": self._policy.limits.memory_mib * _MIB,
         }
