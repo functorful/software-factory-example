@@ -2,7 +2,7 @@
 
 Use this one before the prompt in [NEXT-PROMPT.md](NEXT-PROMPT.md). It moves the factory to the newest version of the blueprint and builds nothing. Edit it before use. It names the effort setting, so change that line if you start with another one. Start the session in this repository, in a mode that lets the agent work and not only plan. Step 2.2 must be on `main` first.
 
-It was written from a comparison of blueprint 1.0.0 with 1.2.0, and with the proposed text of 1.3.0, before step 2.2 was finished.
+It was written from a comparison of blueprint 1.0.0 with 1.3.0, and checked against [step 2.2](https://github.com/functorful/software-factory-example/pull/4) at `b4cd720`, with its plan for step 2.3.
 
 ````text
 We're building an L1 software factory in this repository from a public blueprint. BLUEPRINT.md pins version 1.0.0. Part 1 and steps 2.1 and 2.2 are done. In this session, do only this: move the factory to the newest version of the blueprint. Don't start step 2.3, and don't change the code of a built component.
@@ -12,7 +12,7 @@ Start from an up-to-date `main` that holds step 2.2, on a new branch called `blu
 Read first, in this order:
 1. BLUEPRINT.md and decisions/, all records
 2. BLUEPRINT-FEEDBACK.md and the last two entries of BUILD-LOG.md
-3. plans/, all plans, and NEXT-PROMPT.md, which holds the draft prompt for step 2.3
+3. plans/, all plans, and NEXT-PROMPT.md. The plan and the prompt for step 2.3 were written for blueprint 1.0.0
 
 For the log, the effort setting of this session is: High.
 
@@ -30,6 +30,7 @@ Rules for the whole build:
 - Run attack tests only against this factory's own test data and test cells, never against anything else. That includes other machines on my network and real addresses on the internet.
 - Never ask me for the administrator password, and never run anything with administrator rights yourself. Show me the script, and I run it.
 - Ask me before spending money on models or creating accounts or repositories.
+- You may start the container services without installing a kernel. Other programs and containers on this machine are not ours. Don't stop or change them.
 - Commit on that branch as you finish each task. Don't push or open a pull request until I say so.
 - Don't change the blueprint repository.
 
@@ -58,12 +59,13 @@ Records
 - The order after the first merge. 0001 puts delivery first. The guide now puts the protections for high-risk changes first, and names one exception (the guide, "After the first merge").
 - The separation test of the git host moved from Part 3 to step 1.3, with a check that a read-only credential can read the host's rules. Records 0002 and 0003 still owe it in Part 3.
 - Part 1 records are provisional: each lists its owed checks, the step for each, and what replaces the choice if one fails. Three choices need a capability card (chapter 11).
-- Several factories of one owner may share a private evals repository (from version 1.3.0, chapter 10). Record 0003 has one eval set for this factory. If the new pin does not have this option, leave it out.
+- Several factories with the same operators may share a private evals repository (chapter 10). Record 0003 has one eval set for this factory. With or without sharing, the eval set now also holds the calibration set and the hostile changes, and I look up who can read it before the first case goes in (chapter 3).
 
 Built steps and the next one
 - 2.1: the "Done when" check is stricter, and the blueprint now has draft schemas for the ledger and the manifest. Ours differ from them.
-- 2.2: the check now asks for the capabilities that 1.4 left to try. Chapter 3, "Network paths", also says that the gateway knows a cell by its network and by the token of its run, that this token is never on a command line, and that the machine's own addresses never count as a cell. Our plan for 2.2 has no such token.
-- 2.3: it uses a temporary provider key that I make, with a low cap, deleted before Part 3 (the guide, "The temporary provider key"). This answers F33. Chapter 8 now says which attribution keys a model call must have.
+- 2.2: the check now asks for the capabilities that 1.4 left to try. Record 0004 has those results.
+- 2.2, a difference from the text, and not a known way in: chapter 3, "Network paths", says that the gateway knows a cell by its network and by the token of its run, and that this token is never on a command line. Our gateway has no such token. It knows a cell by the bridge and the sender's address (control_plane/wire/listen.py). The same file closes a connection from another sender without a record, and the tries of setup step 5 count a refused call only if the factory logged it. Chapter 3 is not clear itself: its list of what a runtime must offer asks for an address or a token. Put that in the feedback. I expect this repair to be due before setup step 5, and cheapest in step 2.3, which changes the gateway anyway. Check that, and recommend.
+- 2.3: it uses a temporary provider key that I make, with a low cap, deleted before Part 3 (the guide, "The temporary provider key"). This answers F33. Task 6 lists what changes in its plan.
 
 Task 3. Bring me only the decisions that are really mine, one at a time. For each, give what changed, the choices, what each costs, and your recommendation. Wait for my answer before the next one. Settle everything else yourself and list it at the end. I expect these:
 1. What I accept in writing, in the new form.
@@ -73,6 +75,7 @@ Task 3. Bring me only the decisions that are really mine, one at a time. For eac
 5. When the separation test runs. It is overdue by the new guide and needs scratch repositories, so nothing is created before I say yes.
 6. Whether this factory will use a shared evals repository. Never open, clone or search for one, and never ask me for its contents: the build agent may not read it. Write down the choice and the rules, without its name.
 7. Which models may see the code: remote, local or both. 0005 names remote ones only.
+8. Whether I make the temporary key for step 2.3. Without it, 2.3 cannot pass.
 If one of these turns out not to be a decision, say why and skip it. If I leave one open, record it as open, with the step that needs it.
 
 Task 4. Update the records.
@@ -83,11 +86,23 @@ Task 4. Update the records.
 - Plans of finished steps stay as they are, with a note on top if something in them no longer holds.
 
 Task 5. Check whether what is built still meets its "Done when" checks, in the new wording.
-- Run all tests. Then show the evidence for 2.1 and 2.2 at a clean commit, one line for each part of the new check: passed, failed, or not shown. Passing tests are not enough if no test covers the new part.
+- Run all tests, in the background: they use real cells and took about 16 minutes. Then show the evidence for 2.1 and 2.2 at a clean commit, one line for each part of the new check: passed, failed, or not shown. Passing tests are not enough if no test covers the new part.
 - Keep our own ledger and manifest formats, unless a difference breaks a rule of the blueprint. List the differences.
 - If something fails or is missing, don't repair it here. Say how serious it is, what the repair would be, and whether it must come before 2.3.
 
-Task 6. Revise the plan for step 2.3 and NEXT-PROMPT.md for the new version. Keep the edits I made there. The rule on keys needs one exception in that prompt: the temporary key, which only I make, used for nothing else. If a repair from task 5 must come first, say so at the top. Delete this prompt's file, PROMPT-AFTER-2.2-UPDATE-BLUEPRINT.md, because the log holds its text.
+Task 6. Revise plans/2.3-budget-meter.md and NEXT-PROMPT.md for the new version. Keep the edits I made there, and everything in the plan that the new version does not touch. Check each of these against the text, and look for others:
+- Head and section 2: name the new version, and compare every quote with the new text. The "Done when" check now says "the count of each provider in use" and "Uses the temporary key" (the guide, step 2.3).
+- Section 3, first row, and section 8, point 1: the choice to wait for Part 3 is gone. The guide wants the real check in this step, and the next step waits until it passes. So the plan no longer offers it as an equal choice. If I still don't want to pay yet, 2.3 stays not passed and 2.4 does not start, unless I decide otherwise in a record.
+- Task 10: the plan's own workspace, cap of $5 and key fit the rules for the temporary key (the guide, "The temporary provider key"). One thing is missing: after I delete the key, I make one call with it, and it must be refused. Step 2.11 gets a new key, so this one need not be kept.
+- "New ledger kinds": the required attribution changes (chapter 8, "Attribution key"). A reading of a model call needs call, role class, model, tier and harness version, and an operator or a routine. Tier and harness version are missing in the plan. Task is required there, but a key that does not apply is left out, because an intake chat has no task.
+- Money: the draft schema counts in millionths of a dollar and the plan in billionths. Keep billionths, because the cheapest token costs 10 of them. Record the difference, and how one becomes the other. The draft also has one quantity for each reading, where the plan has all kinds of token in one. Choose, and say why.
+- Local models: only if I chose them in task 3. Then a second way of counting is needed, with a recount by the model's own tokenizer, and time as well as tokens (chapter 8, "Local models"). If not, one line under "Not part of 2.3".
+- The note at 80% is still in chapter 8, so F74 stays open and the plan keeps its own answer.
+- Section 10: the line on K1 names an accepted risk now.
+- Section 11: step 2.4 now also has to show that an agent cell reaches no gate cell (C3).
+- The repair for the token of each run, if I agree that it belongs in 2.3: a task of its own, before the meter.
+- NEXT-PROMPT.md: replace the two lines on the real check, and the text above the prompt that explains them, by what now applies. The exception to the rule on keys stays. Take out the sentences that say this update comes first.
+If a repair from task 5 must come before 2.3, say so at the top. Delete this prompt's file, PROMPT-AFTER-2.2-UPDATE-BLUEPRINT.md, because the log holds its text.
 
 Done when:
 - BLUEPRINT.md names the new commit, and its commands give the hash in its table
