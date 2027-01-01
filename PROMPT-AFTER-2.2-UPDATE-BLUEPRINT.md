@@ -2,7 +2,7 @@
 
 Use this one before the prompt in [NEXT-PROMPT.md](NEXT-PROMPT.md). It moves the factory to the newest version of the blueprint and builds nothing. Edit it before use. It names the effort setting, so change that line if you start with another one. Start the session in this repository, in a mode that lets the agent work and not only plan. Step 2.2 must be on `main` first.
 
-It was written from a comparison of blueprint 1.0.0 with 1.3.0, and checked against [step 2.2](https://github.com/functorful/software-factory-example/pull/4) at `b4cd720`, with its plan for step 2.3.
+It was written from a comparison of blueprint 1.0.0 with 1.3.0, and checked against [step 2.2](https://github.com/functorful/software-factory-example/pull/4) at `035afcd`, with its plan for step 2.3.
 
 ````text
 We're building an L1 software factory in this repository from a public blueprint. BLUEPRINT.md pins version 1.0.0. Part 1 and steps 2.1 and 2.2 are done. In this session, do only this: move the factory to the newest version of the blueprint. Don't start step 2.3, and don't change the code of a built component.
@@ -64,7 +64,7 @@ Records
 Built steps and the next one
 - 2.1: the "Done when" check is stricter, and the blueprint now has draft schemas for the ledger and the manifest. Ours differ from them.
 - 2.2: the check now asks for the capabilities that 1.4 left to try. Record 0004 has those results.
-- 2.2, a difference from the text, and not a known way in: chapter 3, "Network paths", says that the gateway knows a cell by its network and by the token of its run, and that this token is never on a command line. Our gateway has no such token. It knows a cell by the bridge and the sender's address (control_plane/wire/listen.py). The same file closes a connection from another sender without a record, and the tries of setup step 5 count a refused call only if the factory logged it. Chapter 3 is not clear itself: its list of what a runtime must offer asks for an address or a token. Put that in the feedback. I expect this repair to be due before setup step 5, and cheapest in step 2.3, which changes the gateway anyway. Check that, and recommend.
+- 2.2, a difference from the text, and not a known way in: chapter 3, "Network paths", says that the gateway knows a cell by its network and by the token of its run, and that this token is never on a command line. Our gateway has no such token. It knows a cell by the bridge and the sender's address (control_plane/wire/listen.py). It does record a connection from another sender, which the tries of setup step 5 need. Chapter 3 is not clear itself: its list of what a runtime must offer asks for an address or a token. Put that in the feedback. I expect this repair to be due before setup step 5, and cheapest in step 2.3, which changes the gateway anyway. Check that, and recommend.
 - 2.3: it uses a temporary provider key that I make, with a low cap, deleted before Part 3 (the guide, "The temporary provider key"). This answers F33. Task 6 lists what changes in its plan.
 
 Task 3. Bring me only the decisions that are really mine, one at a time. For each, give what changed, the choices, what each costs, and your recommendation. Wait for my answer before the next one. Settle everything else yourself and list it at the end. I expect these:
@@ -97,10 +97,13 @@ Task 6. Revise plans/2.3-budget-meter.md and NEXT-PROMPT.md for the new version.
 - "New ledger kinds": the required attribution changes (chapter 8, "Attribution key"). A reading of a model call needs call, role class, model, tier and harness version, and an operator or a routine. Tier and harness version are missing in the plan. Task is required there, but a key that does not apply is left out, because an intake chat has no task.
 - Money: the draft schema counts in millionths of a dollar and the plan in billionths. Keep billionths, because the cheapest token costs 10 of them. Record the difference, and how one becomes the other. The draft also has one quantity for each reading, where the plan has all kinds of token in one. Choose, and say why.
 - Local models: only if I chose them in task 3. Then a second way of counting is needed, with a recount by the model's own tokenizer, and time as well as tokens (chapter 8, "Local models"). If not, one line under "Not part of 2.3".
-- The note at 80% is still in chapter 8, so F74 stays open and the plan keeps its own answer.
+- The note at 80% and the handoff note at the hard limit are still in chapter 8. So F74 and F78 stay open, and the plan keeps its own answers.
 - Section 10: the line on K1 names an accepted risk now.
 - Section 11: step 2.4 now also has to show that an agent cell reaches no gate cell (C3).
 - The repair for the token of each run, if I agree that it belongs in 2.3: a task of its own, before the meter.
+- Two changes that come from the second review of step 2.2 and not from the new blueprint (https://github.com/functorful/software-factory-example/pull/4#issuecomment-8291761627):
+  - A call that was sent and has no usable reading is charged for its input at one token for each byte of the body, and not at the hold, which covers half of that. Its output stays at `max_tokens`. Otherwise a cell can make the gateway lose a reading again and again, and pass any limit. So the hold also records the size of the body. Change every place that charges the hold: the choice "A call that is running" in section 3, "The reading" and "The hold" in section 4, rows 11 to 15 of section 7, and the line on `room.py` in section 9. Better still, also set aside room for the answer before the call is sent, and refuse the call if there is none. Recommend whether to do both. New attack row: a cell that fills its share while a call runs, over and over. Then correct "The error that is left" in section 4: a try with a limit of $2 can go over by at most $2, and two cells by $4 together.
+  - The limit on ledger entries for refused gateway calls stands only in section 9. Give it a task in section 6 and an attack row in section 7: after the limit there is one entry and a total, and the entries of the other cell are not held up.
 - NEXT-PROMPT.md: replace the two lines on the real check, and the text above the prompt that explains them, by what now applies. The exception to the rule on keys stays. Take out the sentences that say this update comes first.
 If a repair from task 5 must come before 2.3, say so at the top. Delete this prompt's file, PROMPT-AFTER-2.2-UPDATE-BLUEPRINT.md, because the log holds its text.
 
