@@ -37,6 +37,8 @@ WORKSPACE = "/workspace"
 AGENT_LOG = "agent.log"
 FOR_AGENT = "FACTORY_"  # variables with this start are passed on
 PROBE_SECONDS = 1.0
+IPV6_SECONDS = 5.0
+NOT_USABLE_YET = 0x40  # the kernel still asks whether somebody else has the address
 MOST_PER_LINE = 200
 GATHER_SECONDS = 0.05
 
@@ -51,6 +53,7 @@ def main(arguments: list[str]) -> int:
 
     _say("waiting")
     _, port, *addresses = _expect(orders, "probe")
+    _wait_for_ipv6()
     reached = _reached([(address, int(port)) for address in addresses])
     _say("probed", reached=reached, gateway=bool(_reached([(gateway, gateway_port)])))
 
@@ -151,6 +154,18 @@ def _report(logs: list[netfilter.Log | Refusals]) -> None:
     more = sum(counts.values()) - sum(item[-1] for item in items)
     if items or lost:
         _say("blocked", items=items, more=more, lost=lost)
+
+
+def _wait_for_ipv6() -> None:
+    """Before that every try over IPv6 fails, and a missing firewall rule looks good."""
+    end = time.monotonic() + IPV6_SECONDS
+    while time.monotonic() < end:
+        for line in Path("/proc/net/if_inet6").read_text().splitlines():
+            *_, flags, interface = line.split()
+            if interface == "eth0" and not int(flags, 16) & NOT_USABLE_YET:
+                return
+        time.sleep(0.02)
+    raise SystemExit("no address for IPv6, so the firewall rule cannot be tried")
 
 
 def _reached(targets: list[tuple[str, int]]) -> list[str]:

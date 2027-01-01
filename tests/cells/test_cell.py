@@ -1,16 +1,21 @@
 import json
 import os
 import signal
+import socket
 import subprocess
 import sys
 import tarfile
 import tempfile
 import threading
 import time
+import unittest
 from pathlib import Path
 
 from control_plane.cells import build
-from control_plane.cells.cell import BROKER_URL, CELL_ID, GATEWAY_URL, TASK_ID, Cells
+from control_plane.cells.cell import (
+    BROKER_URL, CELL_ID, GATEWAY_URL, TASK_ID, Cells, hears_itself, listen_everywhere,
+    usable_addresses,
+)
 from control_plane.cells.errors import CellReason
 from control_plane.cells.policy import Policy
 from control_plane.evidence import names
@@ -202,6 +207,44 @@ class SilentGatewayTest(CellTest):
             CellReason.GATEWAY_UNREACHABLE, self.cells.start, self.task("pass")
         )
         self.assert_nothing_left()
+
+
+class ListenerTest(unittest.TestCase):
+    def test_notices_when_somebody_else_has_the_port(self):
+        """Then a try from the cell would go to them, and the host would look safe."""
+        with socket.create_server(("127.0.0.1", 0)) as somebody:
+            port = somebody.getsockname()[1]
+            with listen_everywhere(port) as target:
+                start = time.monotonic()
+                self.assertFalse(hears_itself(target))
+                self.assertLess(time.monotonic() - start, 5)
+
+    def test_hears_itself(self):
+        with listen_everywhere() as target:
+            self.assertTrue(hears_itself(target))
+
+
+class AddressTest(unittest.TestCase):
+    def test_an_address_that_is_not_usable_yet_is_left_out(self):
+        ready = "\tinet6 fe80::2%bridge101 prefixlen 64 scopeid 0x2c"
+        early = "\tinet6 fe80::1%bridge100 prefixlen 64 tentative scopeid 0x2b"
+        text = f"bridge100: flags=1\n{early}\nbridge101: flags=1\n{ready}\n"
+        self.assertEqual([("bridge101", "fe80::2")], usable_addresses(text, "inet6"))
+
+
+class ProbeTest(CellTest):
+    def test_the_probe_really_tries_ipv6(self):
+        """Without the rule it gets through. A rule for IPv4 alone must not look good."""
+
+        class CellWithOnlyIpv6(CellWithoutRule):
+            def _check_ways_out(self, addresses: list[str]) -> FirewallRule:
+                return super()._check_ways_out(addresses[1:])
+
+        self.run_cell("pass")
+        self.cells._cell = lambda *what: CellWithOnlyIpv6(self.cells, *what)
+        self.run_cell("pass")
+        rules = [body[names.FIREWALL_RULE] for body in self.bodies(Kind.CELL_STARTED)]
+        self.assertEqual(rules[0], rules[1])
 
 
 class CleaningTest(CellTest):

@@ -370,6 +370,7 @@
       "required": [
        "reason",
        "attempts",
+       "lost",
        "workspace"
       ],
       "properties": {
@@ -385,6 +386,9 @@
        "attempts": {
         "type": "integer",
         "minimum": 0
+       },
+       "lost": {
+        "type": "boolean"
        },
        "workspace": {
         "oneOf": [

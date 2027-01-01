@@ -50,6 +50,7 @@ class Provider:
         self.status = 200
         self.content_type = ""
         self.parts: list[bytes] = []
+        self.answer: Callable[[bytes], list[bytes]] = lambda body: []  # for one request
         self.between: Callable[[int], None] = lambda number: None
         self.sent_all = threading.Event()
         provider = self
@@ -62,7 +63,7 @@ class Provider:
                 headers = {name.lower(): value for name, value in self.headers.items()}
                 provider.requests.append((self.path, headers, body))
                 stream = json.loads(body).get("stream", False)
-                parts = provider.parts or (
+                parts = provider.answer(body) or provider.parts or (
                     [as_stream([e]) for e in EVENTS]
                     if stream
                     else [json.dumps(MESSAGE).encode()]

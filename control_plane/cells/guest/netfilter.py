@@ -6,6 +6,7 @@ The guard is there for the log. Nothing may depend on it for safety.
 
 import socket
 import struct
+import time
 from collections.abc import Iterable, Iterator
 from typing import NamedTuple
 
@@ -38,6 +39,7 @@ _OWN_ICMP6 = (133, 134, 135, 136, 143)
 _RECEIVE_BUFFER = 8 * 1024 * 1024
 _SO_RCVBUFFORCE = 33
 _COPY_BYTES = 128
+_READ_SECONDS = 0.1
 
 
 class Attempt(NamedTuple):
@@ -124,9 +126,14 @@ class Log:
         return self._socket.fileno()
 
     def read(self) -> tuple[list[Attempt], bool]:
-        """New attempts, and whether some were lost because there were too many."""
+        """New attempts, and whether some were lost because there were too many.
+
+        Stops after a moment. In a flood it would never come to an end otherwise, and
+        nobody would hear of the third attempt.
+        """
         attempts, lost = [], False
-        while True:
+        end = time.monotonic() + _READ_SECONDS
+        while time.monotonic() < end:
             try:
                 data = self._socket.recv(1024 * 1024)
             except BlockingIOError:
@@ -141,6 +148,7 @@ class Log:
                         for number, value in _attributes(content[4:])
                         if number == 9
                     ]
+        return attempts, lost
 
 
 def _read_packet(packet: bytes) -> Attempt:

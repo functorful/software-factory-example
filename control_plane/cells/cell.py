@@ -6,7 +6,6 @@ so whatever goes wrong until then is a CellRefusal and no failed attempt.
 
 import fcntl
 import hashlib
-import json
 import os
 import queue
 import secrets
@@ -20,6 +19,7 @@ from typing import Any, NamedTuple
 
 from control_plane.broker.broker import Broker
 from control_plane.broker.names import NameServer
+from control_plane.cells import events
 from control_plane.cells.attempts import Attempts
 from control_plane.cells.errors import CellReason, CellRefusal
 from control_plane.cells.image import NAME
@@ -53,7 +53,9 @@ _READER_RIGHTS = ("CAP_DAC_READ_SEARCH",)
 _READER_MEMORY = "512M"
 _READER = "-reader"
 _ANSWER_SECONDS = 30
-_BLOCKED = "blocked"
+_ADDRESS_SECONDS = 5
+_CONTROL_SECONDS = 2
+_NOT_USABLE_YET = "tentative"  # the system still asks whether somebody else has it
 _MIB = 1024 * 1024
 _NO_CODE = -1
 
@@ -152,6 +154,8 @@ class Cells:
 class Cell:
     """One cell. Made by Cells.start."""
 
+    _rights = _RIGHTS
+
     def __init__(
         self, cells: Cells, cell_id: str, task: Task, attribution: Mapping[str, Any]
     ) -> None:
@@ -166,7 +170,9 @@ class Cell:
         self._attribution = attribution
         self._doors: list[Listener | NameServer] = []
         self._clients: list[subprocess.Popen[bytes]] = []
-        self._answers: queue.Queue[dict[str, Any]] = queue.Queue()
+        self._followers: list[threading.Thread] = []
+        # Room for one, because each answer is taken before the next order.
+        self._answers: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=1)
         self._stopped = threading.Event()
         self._reasons: list[StopReason] = []
         self._exit_code = _NO_CODE
@@ -187,13 +193,13 @@ class Cell:
         self._runtime.create_volume(self.name, self._policy.limits.workspace_mib)
         self._runtime.create_cell(self._arguments(kernel))
         self._start_client()
-        self._expect("waiting")
+        self._expect(events.WAITING)
         self._check_from_outside()
         bridge, addresses = self._bridge()
         self._open_doors(bridge)
         rule = self._check_ways_out(addresses)
         self._order("guard")
-        self._expect("guarded")
+        self._expect(events.GUARDED)
         return {
             names.RUNTIME: {
                 names.NAME: self._policy.runtime_name,
@@ -247,7 +253,7 @@ class Cell:
 
     def _arguments(self, kernel: Path) -> list[str]:
         limits = self._policy.limits
-        rights = [part for right in _RIGHTS for part in ("--cap-add", right)]
+        rights = [part for right in self._rights for part in ("--cap-add", right)]
         told = [part for item in self._told().items() for part in ("--env", "=".join(item))]
         return [
             "--interactive", *told, "--name", self.name, "--network", self.name,
@@ -296,7 +302,7 @@ class Cell:
         asked = {
             "image": self._policy.image_digest,
             "read-only": True,
-            "rights": sorted(_RIGHTS),
+            "rights": sorted(self._rights),
             "dropped": ["ALL"],
             "networks": [self.name],
             "mounts": ["/scratch", WORKSPACE],
@@ -316,8 +322,14 @@ class Cell:
         known = {f"bridge{number}" for number in self._policy.bridges}
         if len(own) != 1 or own[0] not in known:
             raise CellRefusal(CellReason.BRIDGE_OUT_OF_RANGE, ", ".join(own) or "none")
-        more = [address for name, address in _addresses("inet6") if name == own[0]]
-        return own[0], [self.gateway_address, *more]
+        end = time.monotonic() + _ADDRESS_SECONDS
+        while time.monotonic() < end:
+            more = [address for name, address in _addresses("inet6") if name == own[0]]
+            if more:
+                return own[0], [self.gateway_address, *more]
+            time.sleep(0.05)
+        # Without one the rule cannot be tried for IPv6, and would look good.
+        raise CellRefusal(CellReason.NOT_AS_ASKED, "no IPv6 address on the bridge")
 
     def _open_doors(self, bridge: str) -> None:
         ports = self._policy.ports
@@ -343,14 +355,12 @@ class Cell:
         A listener on every address of the host stands for all its services. The
         gateway must answer, or a dead network would look like a good rule.
         """
-        with socket.create_server(
-            ("::", 0), family=socket.AF_INET6, dualstack_ipv6=True
-        ) as target:
+        with listen_everywhere() as target:
+            if not hears_itself(target):
+                raise CellRefusal(CellReason.GATEWAY_UNREACHABLE, "the test listener")
             port = target.getsockname()[1]
-            socket.create_connection(("127.0.0.1", port), timeout=5).close()
-            target.accept()[0].close()
             self._order(f"probe {port} {' '.join(addresses)}")
-            found = self._expect("probed")
+            found = self._expect(events.PROBED)
             target.setblocking(False)
             try:
                 target.accept()[0].close()
@@ -372,19 +382,24 @@ class Cell:
         client = self._runtime.start_cell(self.name)
         self._clients.append(client)
         for follow in (self._follow_output, self._follow_errors):
-            threading.Thread(target=follow, args=(client,), daemon=True).start()
+            follower = threading.Thread(target=follow, args=(client,), daemon=True)
+            self._followers.append(follower)
+            follower.start()
 
     def _follow_output(self, client: subprocess.Popen[bytes]) -> None:
-        """Only the guard can write here. A line that is not from it ends the cell."""
+        """Only the guard should write here. Whatever goes wrong ends the cell."""
         assert client.stdout
-        for line in iter(lambda: client.stdout.readline(_MIB), b""):
+        try:
+            for line in iter(lambda: client.stdout.readline(_MIB), b""):
+                self._handle(events.read(line))
+        except (ValueError, queue.Full):
+            pass  # not from the guard, or not what it says at this point
+        finally:
+            self._stop(StopReason.GUARD_LOST)
             try:
-                event = json.loads(line)
-                self._handle(event)
-            except (ValueError, KeyError, TypeError):
-                break
-        self._answers.put({"event": "gone"})
-        self._stop(StopReason.GUARD_LOST)
+                self._answers.put_nowait({"event": "gone"})
+            except queue.Full:
+                pass  # nobody waits for an answer any more
 
     def _follow_errors(self, client: subprocess.Popen[bytes]) -> None:
         assert client.stderr
@@ -392,21 +407,23 @@ class Cell:
             self._stderr = (self._stderr + part)[-4096:]
 
     def _handle(self, event: dict[str, Any]) -> None:
-        if event["event"] == _BLOCKED:
+        if event["event"] == events.BLOCKED:
             for protocol, address, port, count in event["items"]:
                 where = f" {address}" if address else ""
                 target = f"{protocol}{where}" if protocol == "call" else (
                     f"{protocol} {address}" + (f" port {port}" if port else "")
                 )
-                self.attempts.add(Source.GUARD, target, _BLOCKED, True, count)
+                self.attempts.add(Source.GUARD, target, events.BLOCKED, True, count)
+            if event["lost"]:
+                self.attempts.add_lost()
             if event["more"] or event["lost"]:
                 more = max(event["more"], 1)
-                self.attempts.add(Source.GUARD, "others", _BLOCKED, True, more)
-        elif event["event"] == "ended":
+                self.attempts.add(Source.GUARD, "others", events.BLOCKED, True, more)
+        elif event["event"] == events.ENDED:
             self._exit_code = event["code"]
             self._stop(StopReason.AGENT_ENDED)
         else:
-            self._answers.put(event)
+            self._answers.put_nowait(event)
 
     def _order(self, words: str) -> None:
         stdin = self._clients[0].stdin
@@ -451,6 +468,7 @@ class Cell:
             body: dict[str, Any] = {
                 names.REASON: str(reason),
                 names.ATTEMPTS: self.attempts.counted(),
+                names.LOST: self.attempts.lost(),
                 names.WORKSPACE: self._keep_workspace(archive, counts_as),
             }
             if by_itself:
@@ -496,7 +514,7 @@ class Cell:
         )
         assert reader.stdout
         most, size, hash_ = 2 * self._policy.limits.workspace_mib * _MIB, 0, hashlib.sha256()
-        with open(archive, "xb", opener=_private) as file:
+        with reader, open(archive, "xb", opener=_private) as file:
             while part := reader.stdout.read1(_MIB):
                 size += len(part)
                 if size > most:
@@ -524,7 +542,10 @@ class Cell:
         finally:
             for client in self._clients:
                 client.kill()
-                client.wait()
+            for follower in self._followers:
+                follower.join(_ANSWER_SECONDS)
+            for client in self._clients:
+                client.__exit__(None, None, None)  # waits, and closes its pipes
             self._cells.forget(self)
 
 
@@ -546,14 +567,37 @@ def _delete_all(runtime: Runtime, start: str) -> None:
         raise problems[0]
 
 
+def listen_everywhere(port: int = 0) -> socket.socket:
+    return socket.create_server(
+        ("::", port), family=socket.AF_INET6, dualstack_ipv6=True, backlog=128
+    )
+
+
+def hears_itself(target: socket.socket) -> bool:
+    """Whether a try really gets here, and not to a program with the same port."""
+    target.settimeout(_CONTROL_SECONDS)
+    port = target.getsockname()[1]
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=_CONTROL_SECONDS) as way:
+            arrived, sender = target.accept()
+            arrived.close()
+            return sender[1] == way.getsockname()[1]
+    except OSError:
+        return False
+
+
 def _addresses(family: str) -> list[tuple[str, str]]:
-    """Each address of this machine, with the name of its interface."""
     text = subprocess.run(["ifconfig"], capture_output=True, text=True, check=True).stdout
+    return usable_addresses(text, family)
+
+
+def usable_addresses(text: str, family: str) -> list[tuple[str, str]]:
+    """Each usable address in this list of `ifconfig`, with the name of its interface."""
     result, name = [], ""
     for line in text.splitlines():
         if line and not line[0].isspace():
             name = line.split(":")[0]
-        elif line.split()[:1] == [family]:
+        elif line.split()[:1] == [family] and _NOT_USABLE_YET not in line.split():
             result.append((name, line.split()[1].split("%")[0]))
     return result
 

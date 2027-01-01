@@ -131,6 +131,7 @@ BODIES: dict[str, fields.Check] = {
         {
             names.REASON: fields.one_of(StopReason),
             names.ATTEMPTS: fields.count,
+            names.LOST: fields.flag,  # there were more than anybody could count
             names.WORKSPACE: fields.or_not_applicable(
                 fields.record(
                     {

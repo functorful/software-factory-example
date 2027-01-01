@@ -20,6 +20,7 @@ from control_plane.evidence.canonical import parse
 from control_plane.evidence.ledger import LEDGER_FILE, FirewallRule, Ledger, verify_ledger
 from control_plane.gateway.gateway import Gateway, Provider as Target
 from control_plane.gateway.key import read_key
+from control_plane.wire.http import Limits
 from tests.evidence.support import EvidenceTest, make_key, public
 from tests.gateway.provider import MODEL, Provider
 
@@ -49,6 +50,7 @@ def runtime_problem() -> str:
 @unittest.skipIf(runtime_problem(), runtime_problem())
 class CellTest(EvidenceTest):
     cells_class: type[Cells] = CellsWithoutRule
+    gateway_limits = Limits()
 
     def setUp(self) -> None:
         super().setUp()
@@ -63,7 +65,8 @@ class CellTest(EvidenceTest):
         key.touch(0o600)
         key.write_text(KEY)
         self.gateway = Gateway(
-            self.ledger, Target.on_this_machine(self.provider.port), read_key(key)
+            self.ledger, Target.on_this_machine(self.provider.port), read_key(key),
+            self.gateway_limits,
         )
         self.state = self.folder / "state"
         self.cells = self.make_cells()

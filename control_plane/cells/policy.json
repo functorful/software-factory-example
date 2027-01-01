@@ -12,7 +12,7 @@
   "reference": "docker.io/library/python@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0",
   "manifest": "sha256:078a9749779e596fb8de1df43eec3501f730393f537766141fddf557b376d179"
  },
- "image_digest": "sha256:bcd85c36c2d41cb792afa5bf2bf5d717c4b3c004faa1ae2ed38df062746bad60",
+ "image_digest": "sha256:bdff1f8b2c95d4eb66b5f663c71858febaea91cfc726b2c249ddbe7414dc9f2b",
  "network": {
   "subnets": "10.213.0.0/16",
   "first_bridge": 100,

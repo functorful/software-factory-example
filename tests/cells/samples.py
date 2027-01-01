@@ -29,6 +29,7 @@ CELL_BODIES: dict[str, dict[str, Any]] = {
         names.REASON: str(StopReason.AGENT_ENDED),
         names.EXIT_CODE: 0,
         names.ATTEMPTS: 3,
+        names.LOST: False,
         names.TARGETS: [
             {
                 names.SOURCE: str(Source.GUARD),

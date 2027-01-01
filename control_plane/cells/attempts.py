@@ -32,6 +32,7 @@ class Attempts:
         self._limit_reached = limit_reached
         self._totals: Counter[tuple[Source, str]] = Counter()
         self._counted = 0
+        self._lost = False
         self._lock = threading.Lock()
 
     def add(
@@ -55,6 +56,15 @@ class Attempts:
             if reason:
                 body[names.REASON] = reason
             self._ledger.append(Kind.CELL_ATTEMPT, body, self._attribution)
+
+    def add_lost(self) -> None:
+        """Some tries were not counted, because there were too many at once."""
+        with self._lock:
+            self._lost = True
+
+    def lost(self) -> bool:
+        with self._lock:
+            return self._lost
 
     def counted(self) -> int:
         with self._lock:
