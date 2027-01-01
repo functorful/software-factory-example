@@ -276,7 +276,7 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 **Agent:** Claude Code, desktop app **[ours]**
 **Model:** Claude Opus 5.6 **[ours]**
 **Effort:** High, as the operator said. The agent itself sees only a number, 8 **[ours]**
-**Elapsed time:** started 22:45 CET. Tasks 1 to 7 took until about midnight. The rest was done on 2027-01-01, until about 19:30, with long waits for the operator, one restart of the app and one of the machine
+**Elapsed time:** started 22:45 CET. Tasks 1 to 7 took until about midnight. The rest was done on 2027-01-01, until about 19:30, with long waits for the operator, one restart of the app and one of the machine. The review took the rest of that evening, much of it runs of the whole suite
 **Model cost:** unknown
 
 ### The prompt, word for word
@@ -590,10 +590,67 @@ A new program, `tests/cells/demonstrate.py`, makes one run with two real cells, 
 - The hostile script is ours. No real agent has tried to get out.
 - One machine, one version of the system and of the runtime.
 
+### The review of the pull request
+
+The review of [pull request 4](https://github.com/functorful/software-factory-example/pull/4) had ten items. The prompt for this part, word for word:
+
+> PR 4 has a review with ten items. Fix all ten on this branch, tests first, and show for each one that the new test fails without the fix. If you think an item is wrong, tell me why instead of changing it. Stay on blueprint 1.0.0; a later session moves the repository to the newer version. Update BUILD-LOG.md, push, and then stop.
+
+**All ten were right.** Each was tried against the old code first, and the new tests were run there before anything was changed. Then each fix was taken out again, one at a time, in a copy of the repository.
+
+| # | What was wrong | What is there now | Taken out again |
+| --- | --- | --- | --- |
+| 1 | The broker refused malformed requests without an entry, and without counting them. Among them one with the id of another cell | Each request counts towards the limit. A refused one is in the ledger with its reason and the name of the field | 2 of 2 noticed |
+| 2 | Half a character in a request: no answer, no entry, and the text could be fetched afterwards | Refused, with an entry. A text can be fetched only after its entry is written | 2 of 2 |
+| 3 | 2,000 levels of nesting ended the thread of the gateway without a trace | At most 100 levels. Any other mistake of our own is answered with a code and is in the ledger | 2 of 2 |
+| 4 | One cell could use up memory and time that all cells share | The calls of one cell may hold 64 MiB together, one body is checked at a time, and a body has at most 16 MiB and 1,000,000 values | 3 of 3, one only after a further test |
+| 5 | A name sent slowly was not logged, and neither were connections that were turned away | All of them are in the ledger. So is a request that is broken off in the middle | 3 of 3 |
+| 6 | With a limit of 2 s, a slow answer was cut after 4.6 s | Each wait is at most what is left of the whole limit | 1 of 1 |
+| 7 | `thinking`, `output_config`, `cache_control` and `stop_sequences` passed with any content | Lists of what may be in them, from the provider's documentation of 2027-01-01 | 6 of 6 |
+| 8 | Ten controls could be taken out without a failing test | Each has a test. Five of them use a stand-in for the runtime, with one wrong value at a time | 10 of 10 |
+| 9 | The cell that reads the workspace started with the default kernel of the machine, and nothing said where ours comes from | It gets the pinned kernel. The policy names the archive, its hash and the file in it | 2 of 2 |
+| 10 | Plan for 2.3: the hold can be too small, and the handoff note was missing | See below. A plan has no test | |
+
+**Item 4, measured.** Two cells with eight bodies of 32 MiB each took 8.4 GiB before, and about 1 GiB now. The new row 34 does it with real cells, next to another cell:
+
+| | Old limits | New limits |
+| --- | --- | --- |
+| Memory of the test, which runs the control plane | 25 GB | 0.6 GB |
+| The cell is stopped after its third attempt | Not within the 60 seconds of the test | After 0.7 s |
+| The calls of the other cell | | At most 1.2 s apart |
+
+**Item 10, decided by the agent and open for the operator to change:** the hold stays an estimate, and each cell makes one call at a time. One token for each byte would be safe, but honest work would be refused, because the hold would reach the $2 of one try far too early. The plan now says what the error can cost: $4 for one try. The handoff note is listed as left out, with the reason (F78).
+
+**What went wrong on the way:**
+
+- **The first test for item 4 passed for the wrong reason.** The worst bodies were all turned away before anybody read them. Now the test also checks that they are read.
+- **One control of the new code could be taken out without a failing test:** that only one body of a cell is checked at a time. It has a test now.
+- **An answer of the provider replaced its request in the count** of what a cell holds, although both were still in memory. Found by reading the change once more. It has a test that failed before.
+- Two of the new tests were wrong, and not the code.
+- **The full suite failed once in the new row 34, and behind it was a fault that the review did not have.** The other cell had made almost no calls. Repeats with the time of each call showed two things. The gateway never held up the other cell, each of its calls took less than a second. But in 4 of 28 repeats a new cell could not reach the gateway at all. This machine keeps the connections of a cell that is gone for up to a minute, and the next cell got the same address at once. If it then used the same ports, its calls hung. **So a cell could keep the next one from its gateway, by chance or on purpose.** A test that does it on purpose: 10 of 20 connections failed. Now no address comes back before all 256 had their turn, and each control plane begins at a random one. After that row 34 held in 30 of 30 repeats. That this was also the cause in the full suite fits, but was not seen directly. It may be the cause of the failure of row 21 in task 8 too, where another cell went quiet for 60 seconds. That is not proven.
+- That fix broke one older test, which counted on getting the same address again. It asks for it now.
+- **The next full run failed once more, for a third reason.** Before each gate opens, the factory listens on a free port to try the firewall rule. The system offered a port that another program had on one address, and the factory refused the cell. That is safe, but it refuses honest cells now and then. It tries up to five ports now.
+- **The test of row 34 was too strict as well:** the last call of the attacker can lose its answer when its own share is used up, and then it asks again. That was the other 4 of the 28.
+- **The full suite failed once, in the listener of the tests:** its port was free for TCP and taken for UDP by another program. It takes another port now, with a test that failed before. This is the second fault of this kind in this listener.
+
+**Changed by this:**
+
+- The hash of the network policy, because the source of the kernel is in it. The image is the same. The archive was fetched again, and its hash and the hash of the kernel in it are right.
+- A refused request to the broker can name the field that was wrong. That is a new field in the ledger.
+- All lists that are kept were made again: [all rows](plans/2.2-all-settings.txt), 45 of 45, and the [demonstration](plans/2.2-demonstration.txt).
+- All tests: 375 passed in 985 s. 572 of 3,837 lines are not reached, 498 of them run inside the cells.
+
+**What this does not show:**
+
+- A cell can still fill the ledger with refused calls to the gateway, for as long as it runs. The broker has a limit for that, the gateway has none. It is in the plan for 2.3.
+- The limits of item 4 are chosen by us, and no real agent has met them. One that sends more than 16 MiB, or many large calls at once, is refused.
+- The lists of item 7 are from documentation. No real provider was asked.
+
 ### Decided or confirmed by the operator
 
 - After task 7: do task 8, then stop. After that: do task 9, then stop. After that: do task 10, then stop. After that: do task 11, then stop. After that: do task 12, then stop.
 - After task 12: write the plan for 2.3 and the next prompt, and put them into the pull request of this step. That was the word to push and to open it.
+- After the review of the pull request: fix all ten items on this branch, and stay on blueprint 1.0.0.
 - The test of row 21 that failed once without an explanation goes into the text of the pull request. The reviewers decide whether to look into it, and how.
 - The choices of section 3 of the plan, with the system service for the firewall rule.
 - Starting the container services, and downloading the kernel and one base image. Neither the services nor the kernel were needed: both were there.
@@ -602,7 +659,7 @@ A new program, `tests/cells/demonstrate.py`, makes one run with two real cells, 
 ### What only a person could do so far
 
 - Switch off the mode that only allows planning.
-- Approve the signing of commits. **[ours]**
+- Approve the signing of commits. During the review the program for that was locked for long stretches, and finished work had to wait for it. **[ours]**
 - Run `install.sh` with administrator rights, once, and read its counters, twice.
 - Restart the machine, and log in.
 
@@ -621,6 +678,10 @@ A new program, `tests/cells/demonstrate.py`, makes one run with two real cells, 
 - Find out which other programs use the same bridges, ports and firewall, before anything is installed. Here other work had a firewall rule of its own, and it cut off every cell for a while.
 - After a restart check everything that the factory needs, and not only the part that the plan names. The firewall rule was back, the container services were not.
 - Unlock the program that signs commits before the agent needs it. Commits failed several times without it. **[ours]**
+- **Take out every control once, before somebody else does.** The review took out 47, and ten were not noticed. Most of them were checks of several values in one place, where the tests only ever had all of them right.
+- **Ask of everything that is refused: is it in the ledger?** Four of the ten items were a try that left no trace, each on a different way out of the code.
+- Ask what one cell can take away from the others. Limits on the cell itself say nothing about the parts that all cells share.
+- **When a test fails once, repeat it with more records before calling it bad luck.** Here two different faults were behind one test.
 - Keep nothing that is needed later in a temporary folder. The restart emptied it, and the blueprint had to be fetched again.
 
 ### Where to go on
@@ -629,7 +690,7 @@ All 12 tasks of the plan are done. The [plan for step 2.3](plans/2.3-budget-mete
 
 After a restart of the machine: `container system start --disable-kernel-install`, and nothing else. The first line of `python3 -I -S -B tests/cells/attacks.py` says whether the firewall rule is there.
 
-**Next:** the review of the pull request. Then the session that moves the factory to the newest blueprint ([pull request 3](https://github.com/functorful/software-factory-example/pull/3), which the operator had prepared in another session). It revises the plan and the prompt for 2.3. Before step 2.3 the operator decides whether it may make a small paid check with the real provider (F33). The draft of the prompt has a line for each answer.
+**Next:** the operator looks at the answers to the review, and merges. Then the session that moves the factory to the newest blueprint ([pull request 3](https://github.com/functorful/software-factory-example/pull/3), which the operator had prepared in another session). It revises the plan and the prompt for 2.3. Before step 2.3 the operator decides whether it may make a small paid check with the real provider (F33). The draft of the prompt has a line for each answer.
 
 **In the text of the pull request:** an open point for the reviewers, who decide whether to look into it and how:
 
