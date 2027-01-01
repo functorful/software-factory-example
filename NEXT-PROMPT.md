@@ -1,22 +1,29 @@
 # Prompt for the next session
 
-Draft. Edit it before use. It names the effort setting, so change that line if you start with another one. Start the session in this repository, in a mode that lets the agent work and not only plan. Step 2.1 must be on `main` first.
+Draft. Edit it before use. Step 2.2 must be on `main` first. Start the session in this repository, in a mode that lets the agent work and not only plan.
+
+**Two places need you:**
+
+1. **The real check.** Keep one of the two lines that start with "The check with the real provider", and delete the other. Section 3 and task 10 of the [plan](plans/2.3-budget-meter.md) say what each one means. With "yes" you spend about $1, and make and delete a workspace and a key yourself. With "no" step 2.3 ends as "not passed yet".
+2. **The effort setting,** if you start with another one.
 
 ````text
-We're building an L1 software factory in this repository from a public blueprint. BLUEPRINT.md says which one and pins the commit. Part 1, the decisions, and step 2.1, the evidence ledger, are done. In this session, do only step 2.2: cells, model gateway, resource broker and host firewall rule.
+We're building an L1 software factory in this repository from a public blueprint. BLUEPRINT.md says which one and pins the commit. Part 1, the decisions, and steps 2.1 and 2.2 are done: the evidence ledger, and the cells with their gateway, broker and firewall rule. In this session, do only step 2.3: the budget meter at the gateway.
 
-Start from an up-to-date `main` that holds step 2.1, on a new branch called `step-2.2`.
+Start from an up-to-date `main` that holds step 2.2, on a new branch called `step-2.3`.
 
 Read first, in this order:
 1. decisions/, all records
-2. plans/2.2-cells-gateway-broker-firewall.md, the plan for this step
+2. plans/2.3-budget-meter.md, the plan for this step
 3. BLUEPRINT-FEEDBACK.md and the last entry of BUILD-LOG.md
 
-I agree with the choices in section 3 of the plan, including the small system service that I install once, so that the firewall rule survives a restart.
+I agree with the choices in section 3 of the plan.
 
-Answers to the plan's other two questions, so don't ask them again:
-- Starting the container services, and downloading the kernel and one base image: yes.
-- The administrator password and the restart: tell me when you need each one, and then wait. I'll do it at a moment that suits me. Before you ask for the restart, commit your work and write in BUILD-LOG.md where to go on, because the restart ends the session.
+The plan's open question, so don't ask it again. KEEP ONE LINE:
+- The check with the real provider: yes, as task 10 describes it. I spend at most $5. I make the workspace, its cap and the key, I run the script, and I delete the key afterwards. Tell me when you need me, and then wait.
+- The check with the real provider: no. It waits for Part 3. Write in the log that 2.3 is not passed yet.
+
+You may start the container services without installing a kernel. Other programs and containers on this machine are not ours. Don't stop or change them.
 
 For the log, the effort setting of this session is: High.
 
@@ -31,7 +38,7 @@ Rules for the whole build:
 - Stay on the pinned commit.
 - Do one step at a time, show me the evidence for its "Done when" check, then stop and wait for me.
 - Keep BLUEPRINT-FEEDBACK.md. Add every gap, contradiction, unclear instruction and assumption, with the chapter and what you did about it.
-- Never create or use real factory keys or provider keys. Use throwaway test keys.
+- Never create or use real factory keys or provider keys. Use throwaway test keys. The only exception is the check in task 10, if I chose it above. You never open or ask for that key.
 - Run attack tests only against this factory's own test data and test cells, never against anything else. That includes other machines on my network and real addresses on the internet.
 - Never ask me for the administrator password, and never run anything with administrator rights yourself. Show me the script, and I run it.
 - Ask me before spending money on models or creating accounts or repositories.
@@ -47,5 +54,5 @@ Keep BUILD-LOG.md, with one entry per session. It is the source for a public how
 - what the next person should do differently
 Write entries as things happen, and never tidy away failures. Mark what is specific to our tools. Keep secrets, account names, personal details and private product details out of both logs.
 
-Follow the plan's order of work: the tries of section 5 first, then tests first. Stop after task 7 and show me where you are. Go on when I say so. End with the evidence in section 8 of the plan. Then write a plan for step 2.3 that a fresh session can follow from this repository alone, and draft its prompt in NEXT-PROMPT.md. I'll edit it before I use it.
+Follow the plan's order of work: the tries of section 5 first, then tests first. Stop after task 7 and show me where you are. Go on when I say so. End with the evidence in section 8 of the plan. Then write a plan for step 2.4 that a fresh session can follow from this repository alone, and draft its prompt in NEXT-PROMPT.md. I'll edit it before I use it.
 ````

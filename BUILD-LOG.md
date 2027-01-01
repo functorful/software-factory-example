@@ -276,7 +276,7 @@ Follow the plan's order of work, tests first. End with the evidence in section 8
 **Agent:** Claude Code, desktop app **[ours]**
 **Model:** Claude Opus 5.6 **[ours]**
 **Effort:** High, as the operator said. The agent itself sees only a number, 8 **[ours]**
-**Elapsed time:** started 22:45 CET. Tasks 1 to 7 took until about midnight. Not finished
+**Elapsed time:** started 22:45 CET. Tasks 1 to 7 took until about midnight. The rest was done on 2027-01-01, until about 19:30, with long waits for the operator, one restart of the app and one of the machine
 **Model cost:** unknown
 
 ### The prompt, word for word
@@ -593,6 +593,7 @@ A new program, `tests/cells/demonstrate.py`, makes one run with two real cells, 
 ### Decided or confirmed by the operator
 
 - After task 7: do task 8, then stop. After that: do task 9, then stop. After that: do task 10, then stop. After that: do task 11, then stop. After that: do task 12, then stop.
+- After task 12: write the plan for 2.3 and the next prompt, and put them into the pull request of this step. That was the word to push and to open it.
 - The test of row 21 that failed once without an explanation goes into the text of the pull request. The reviewers decide whether to look into it, and how.
 - The choices of section 3 of the plan, with the system service for the firewall rule.
 - Starting the container services, and downloading the kernel and one base image. Neither the services nor the kernel were needed: both were there.
@@ -611,15 +612,26 @@ A new program, `tests/cells/demonstrate.py`, makes one run with two real cells, 
 | --- | --- | --- |
 | Stopped the session at the start and gave the prompt again | It began in the mode that only allows planning | A look at the mode before pasting. NEXT-PROMPT.md says so, above the prompt |
 
+### What the next person should do differently
+
+- **Run the attacks before the protection exists.** Only then does a later "nothing got out" mean something. Here the host was reached first, and that run also showed what the firewall rule had to stop.
+- **Ask of every test whether it can still fail.** Once the rule was installed, the test for a missing rule passed without looking at anything.
+- Read the list of lines that no test reaches, and do not only count them. Two refusals that matter were in it.
+- Look at counters, not only at results. They showed that a statement about IPv6, already read by the operator, was wrong.
+- Find out which other programs use the same bridges, ports and firewall, before anything is installed. Here other work had a firewall rule of its own, and it cut off every cell for a while.
+- After a restart check everything that the factory needs, and not only the part that the plan names. The firewall rule was back, the container services were not.
+- Unlock the program that signs commits before the agent needs it. Commits failed several times without it. **[ours]**
+- Keep nothing that is needed later in a temporary folder. The restart emptied it, and the blueprint had to be fetched again.
+
 ### Where to go on
 
-All 12 tasks of the plan are done. Everything is committed on the branch `step-2.2`, and nothing is pushed.
+All 12 tasks of the plan are done. The [plan for step 2.3](plans/2.3-budget-meter.md) and the draft of its [prompt](NEXT-PROMPT.md) are written. Both were made from the blueprint and from the provider's documentation of 2027-01-01. Nothing of them was tried.
 
 After a restart of the machine: `container system start --disable-kernel-install`, and nothing else. The first line of `python3 -I -S -B tests/cells/attacks.py` says whether the firewall rule is there.
 
-**Next, when the operator says so:** the plan for step 2.3, the draft of its prompt in NEXT-PROMPT.md, and the question whether 2.3 may use a real key and paid calls (F33). Then the push and the pull request.
+**Next:** the review of the pull request. Before step 2.3 the operator decides whether it may make a small paid check with the real provider (F33). The draft of the prompt has a line for each answer.
 
-**For the text of the pull request,** which is opened only when the operator says so. An open point for the reviewers, who decide whether to look into it and how:
+**In the text of the pull request:** an open point for the reviewers, who decide whether to look into it and how:
 
 - Row 21 (`test_fill_everything`: fill memory, disk and processes) failed once in the first run of task 8, and nobody knows why. The other cell, or our own listener, did not answer for 60 seconds.
 - It did not come back in 75 repeats, and not in the full runs since.
