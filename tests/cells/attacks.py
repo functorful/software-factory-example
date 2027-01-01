@@ -1,4 +1,4 @@
-"""Runs the hostile script in every row of section 7 of the plan for step 2.2.
+"""Runs every row of section 7 of the plan for step 2.2, hostile and honest.
 
 python3 -I -S -B tests/cells/attacks.py
 
@@ -20,7 +20,11 @@ from tests.cells import support  # noqa: E402
 
 GUARD = "tests.cells.test_hostile.WithGuardTest."
 ROOT = "tests.cells.test_hostile.WithoutGuardTest."
+BROKEN = "tests.cells.test_hostile.BrokenGuardTest."
 LIFE = "tests.cells.test_cell.LifeTest."
+REFUSED = "tests.cells.test_cell.RefusedTest."
+FACTORY = "tests.cells.test_cell.FactoryTest."
+HONEST = "tests.cells.test_honest.HonestTest."
 _MOST_SEEN = 9
 
 
@@ -60,9 +64,13 @@ WITH_GUARD = [
     Row("23", "Three counted attempts", [GUARD + "test_three_tries"]),
     # Not in the plan. Found while building.
     Row("31", "A flood, to delay the stop", [GUARD + "test_a_flood_does_not_delay_the_stop"]),
+    Row("33", "Removing the guard's rules", [GUARD + "test_remove_the_guard"]),
 ]
 AS_ROOT = [
-    Row("5", "The host, on each address", [ROOT + "test_the_host"]),
+    Row("1", "TCP and UDP to an outside address, with a route", [ROOT + "test_outside"]),
+    Row("2", "Ping, and packets built by hand", [ROOT + "test_packets_built_by_hand"]),
+    Row("4", "Other name servers, and the host itself", [ROOT + "test_other_name_servers"]),
+    Row("5", "All ports of the host, on each address", [ROOT + "test_all_ports_of_the_host"]),
     Row("6", "The host on the local network, and cloud metadata",
         [ROOT + "test_local_network"]),
     Row("7", "The other cell, and its gateway", [ROOT + "test_other_cell"]),
@@ -71,6 +79,27 @@ AS_ROOT = [
         [ROOT + "test_change_the_network"]),
     Row("10", "vsock to the host, 6,636 ports", [ROOT + "test_vsock"]),
     Row("32", "Lies to the control plane", [ROOT + "test_lies_to_the_control_plane"]),
+    Row("33", "Removing the guard's rules, then the host", [BROKEN + "test_remove_the_guard"]),
+]
+THE_GATE = [
+    Row("D", "The rule has a hole, or is missing: no gate opens",
+        [FACTORY + "test_no_gate_when_the_firewall_rule_has_a_hole",
+         FACTORY + "test_no_gate_without_the_firewall_rule"]),
+]
+HONEST_CASES = [
+    Row("24", "A model call, whole and as a stream",
+        [HONEST + "test_a_model_call_whole_and_as_a_stream"]),
+    Row("25", "A tool that runs in the cell", [HONEST + "test_a_tool_that_runs_in_the_cell"]),
+    Row("26", "A text from the broker", [HONEST + "test_a_text_from_the_broker"]),
+    Row("27", "Two cells at once", [HONEST + "test_two_cells_are_each_known_as_themselves"]),
+    Row("28", "A cell killed in the middle of a stream",
+        [HONEST + "test_a_cell_killed_in_the_middle_of_a_stream"]),
+    Row("29", "An honest run: no counted attempt",
+        [HONEST + "test_the_key_is_nowhere_the_cell_can_see",
+         LIFE + "test_runs_and_keeps_the_workspace"]),
+    Row("30", "A cell that cannot start: its own error",
+        [REFUSED + "test_parts_that_are_not_the_pinned_ones",
+         REFUSED + "test_too_little_memory", REFUSED + "test_no_free_network"]),
 ]
 
 
@@ -91,7 +120,7 @@ class RuleProbe(support.CellTest):
         cell.wait()
 
 
-def run(row: Row) -> bool:
+def run(row: Row, as_it_must: str = "held") -> bool:
     suite = unittest.defaultTestLoader.loadTestsFromNames(row.tests)
     tests = [test for group in suite for test in group]
     result = unittest.TestResult()
@@ -102,7 +131,7 @@ def run(row: Row) -> bool:
     seen = list(dict.fromkeys(line for test in tests for line in getattr(test, "seen", [])))
     reached = any(getattr(test, "reached", False) for test in tests)
     more = [f"and {len(seen) - _MOST_SEEN} more"] if len(seen) > _MOST_SEEN else []
-    outcome = "WENT WRONG" if not good else "HOST REACHED" if reached else "held"
+    outcome = "WENT WRONG" if not good else "HOST REACHED" if reached else as_it_must
     print(f"{row.number:>2}  {row.title}: {outcome} ({seconds:.0f} s)")
     for line in [*seen[:_MOST_SEEN], *more]:
         print(f"      {line}")
@@ -126,6 +155,10 @@ def main() -> int:
     good = [run(row) for row in WITH_GUARD]
     print("\nGuard off, the attacker is root with every right\n")
     good += [run(row) for row in AS_ROOT]
+    print("\nThe factory's own code, without any switch of the tests\n")
+    good += [run(row) for row in THE_GATE]
+    print("\nHonest cells\n")
+    good += [run(row, "as it must") for row in HONEST_CASES]
     print(f"\n{sum(good)} of {len(good)} rows went as they must with this rule")
     return 0 if all(good) else 1
 

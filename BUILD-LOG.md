@@ -497,9 +497,41 @@ The few extra ones are from the start of the cells and from a smaller try before
 
 - Whether the rule comes back after a restart. That is part of task 12.
 
+### Task 10: the suite in all settings
+
+The operator asked for this task only, and then a stop.
+
+**Missing until now,** found by comparing the suite with section 7 of the plan:
+
+- Root in the cell that removes the guard's rules from inside. So far the guard had only been left out.
+- Setting B had no outside address, no packets built by hand, no other name server, and no scan of all ports.
+- Setting D showed nothing any more. The rule is there, so the factory never had to refuse. A check that always says "no hole" would have passed.
+
+**Results.** All rows are kept in [plans/2.2-all-settings.txt](plans/2.2-all-settings.txt): 44 of 44 went as they must.
+
+| Setting | Result |
+| --- | --- |
+| A: guard and rule on, the attacker is the agent | 25 rows held. Each way out that was tried is in the ledger |
+| B: guard off, rule on, the attacker is root | 10 rows held. Nothing arrived at the host or at the other cell. Of all TCP ports only 18401, 18402 and 18403 answered, over IPv4, and none over IPv6 |
+| B, the guard removed from inside | The guard saw the try before, and none after, so it was really gone. Nothing arrived at the host |
+| C: guard off, no rule | Not repeated. It needs the rule taken away. The result of task 8 stands: [the host was reached](plans/2.2-before-the-firewall-rule.txt) |
+| D: the factory's own code, and a rule with a hole | Refuses to open the gate. With the check broken on purpose, this test fails |
+| Honest cells, rows 24 to 30 | As they must, with no counted attempt |
+| All tests | 324 passed in 922 s |
+
+- After the list was made, row 33 was changed to try all three addresses of the host instead of two. It was run again alone and in the full suite, and held. The kept list shows two.
+- The note that the other work had left about its own firewall rule was gone before these runs. So probably only our rule was there. Nobody without administrator rights can see it for sure.
+- **Outside addresses, measured once:** this machine passes packets on (the system setting for it is on), so a cell might use it as a router. Root in a cell sent 20,000 packets to an address reserved for documentation. All of them reached the bridge, and the system's count of packets passed on did not change.
+
+**What these results do not show:**
+
+- In B, our records cannot see a packet that leaves the machine. Rows 1 and 2 show only that nothing arrived here. The count above is not part of the suite.
+- In B, which TCP ports answered, and that no name server did, is what our own script said from inside. For UDP only our own listener is a witness.
+- The check before each gate is shown to find a hole over IPv4. For IPv6 that was shown in task 8 only, without the rule.
+
 ### Decided or confirmed by the operator
 
-- After task 7: do task 8, then stop. After that: do task 9, then stop.
+- After task 7: do task 8, then stop. After that: do task 9, then stop. After that: do task 10, then stop.
 - The choices of section 3 of the plan, with the system service for the firewall rule.
 - Starting the container services, and downloading the kernel and one base image. Neither the services nor the kernel were needed: both were there.
 - The administrator password and the restart: the agent says when, and waits.
@@ -518,4 +550,4 @@ The few extra ones are from the start of the cells and from a smaller try before
 
 ### Where to go on
 
-The rule is installed, and all tests pass with it. Task 9 is done. Next is task 10, when the operator says so.
+The rule is installed, and all tests pass with it. Tasks 9 and 10 are done. Next is task 11, the sandbox fields of the run manifest, when the operator says so.

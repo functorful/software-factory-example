@@ -10,10 +10,11 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from control_plane.cells import build
+from control_plane.cells import build, cell as cell_module
 from control_plane.cells.cell import (
-    BROKER_URL, CELL_ID, GATEWAY_URL, TASK_ID, Cells, hears_itself, listen_everywhere,
+    BROKER_URL, CELL_ID, GATEWAY_URL, TASK_ID, Cell, Cells, hears_itself, listen_everywhere,
     usable_addresses,
 )
 from control_plane.cells.errors import CellReason
@@ -301,6 +302,23 @@ class FactoryTest(CellTest):
         cell.wait()
         (started,) = self.bodies(Kind.CELL_STARTED)
         self.assertEqual(FirewallRule.VERIFIED, started[names.FIREWALL_RULE])
+
+    def test_no_gate_when_the_firewall_rule_has_a_hole(self):
+        """The rule lets the port of the names through. Here another listener has it."""
+        port = self.cells.policy.ports.names
+
+        class CellWithoutNames(Cell):
+            def _open_doors(self, bridge: str) -> None:
+                super()._open_doors(bridge)
+                self._doors.pop().close()
+
+        self.cells._cell = lambda *what: CellWithoutNames(self.cells, *what)
+        with mock.patch.object(cell_module, "listen_everywhere", lambda: listen_everywhere(port)):
+            self.assert_no_cell(
+                CellReason.FIREWALL_RULE_MISSING, self.cells.start, self.task("pass")
+            )
+        self.assertEqual([], self.bodies(Kind.CELL_STARTED))
+        self.assert_nothing_left()
 
 
 class LeftoverTest(CellTest):

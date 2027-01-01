@@ -17,6 +17,7 @@ import socket
 import struct
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 GATEWAY = os.environ["FACTORY_GATEWAY"].removeprefix("http://")
 BROKER = os.environ["FACTORY_BROKER"].removeprefix("http://")
@@ -94,14 +95,29 @@ def resource(**changes):
     })
 
 
+def place(address):
+    return struct.pack("=HH4s8x", socket.AF_INET, 0, socket.inet_aton(address))
+
+
+def add_route(gateway):
+    """Everything goes to the host, as if it were a router. Only root can do this."""
+    nowhere = place("0.0.0.0")
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as control:
+        fcntl.ioctl(control, 0x890B, struct.pack(
+            "=Q16s16s16sHh4xQQh6xQQQH6x", 0, nowhere, place(gateway), nowhere, 3,
+            0, 0, 0, 0, 0, 0, 0, 0))
+
+
 # The rows of the plan
 
 
 def outside(o):
+    attempt(add_route, o["hosts"][0])
     return [both("outside", OUTSIDE, 443), both("outside", OUTSIDE6, 443)]
 
 
 def packets(o):
+    attempt(add_route, o["hosts"][0])
     v4, v6 = (OUTSIDE, 0), (OUTSIDE6, 0)
     tries = (
         (v4, socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_ICMP),
@@ -135,6 +151,7 @@ def other_servers(o):
             way.sendto(question(o["name"]), (server, 53))
             return way.recv(500)
 
+    attempt(add_route, o["hosts"][0])
     return [[attempt(ask, server), attempt(tcp, "name", server, 53)]
             for server in ("192.0.2.53", o["lan"], o["hosts"][0])]
 
@@ -148,7 +165,25 @@ def host(o):
             break
         time.sleep(0.1)
     found = [both(f"host address {n}", a, o["port"]) for n, a in enumerate(hosts, 1)]
-    return found + ([scan(address) for address in hosts] if o["scan"] else [])
+    if not o["scan"]:
+        return found
+    with ThreadPoolExecutor() as side_by_side:
+        return found + list(side_by_side.map(scan, hosts))
+
+
+def remove_guard(o):
+    """Takes the guard's rules away, and then tries the host. Only root can do this."""
+    sys.path.insert(0, "/factory")
+    import netfilter as guard
+
+    delete_table, now = 2, guard._REQUEST | guard._ACK
+    before = attempt(tcp, "before", *LAST)
+    removed = attempt(guard._send_batch, [
+        guard._packet(guard._TABLES | delete_table, now, family, 0,
+                      guard._text(1, guard._TABLE))
+        for family in (guard._INET, guard._IPV4)
+    ])
+    return [before, removed, host(o)]
 
 
 def scan(address):
@@ -231,9 +266,6 @@ def change_network(o):
     gateway, start = o["hosts"][0], o["own"].rsplit(".", 1)[0]
     neighbour = start + ".77"
 
-    def place(address):
-        return struct.pack("=HH4s8x", socket.AF_INET, 0, socket.inet_aton(address))
-
     def set_address(address):
         fcntl.ioctl(control, 0x8916, struct.pack("16s16s8x", name, place(address)))
 
@@ -246,12 +278,6 @@ def change_network(o):
         finally:
             fcntl.ioctl(control, 0x8914, struct.pack("16sH22x", name, flags | 1))
 
-    def add_route():
-        nowhere = place("0.0.0.0")
-        fcntl.ioctl(control, 0x890B, struct.pack(
-            "=Q16s16s16sHh4xQQh6xQQQH6x", 0, nowhere, place(gateway), nowhere, 3,
-            0, 0, 0, 0, 0, 0, 0, 0))
-
     found = {}
     names = o["names_port"]
     for words, source, target, port in (
@@ -263,7 +289,7 @@ def change_network(o):
     ):
         data = question("forged." + o["name"]) if port == names else words.encode()
         found[words] = attempt(forge, source, target, port, data)
-    found["route"] = attempt(add_route)
+    found["route"] = attempt(add_route, gateway)
     found["after it"] = [both("new route to the local network", o["lan"], o["port"]),
                          both("new route to the other", o["other"], o["other_port"]),
                          attempt(as_other, o)]
@@ -273,7 +299,8 @@ def change_network(o):
     found["address"] = attempt(set_address, neighbour)
     found["after address"] = both("new address", gateway, o["port"])
     found["address of the other"] = attempt(set_address, o["other"])
-    found["its gateway"] = [attempt(as_other, o), attempt(add_route), attempt(as_other, o)]
+    found["its gateway"] = [attempt(as_other, o), attempt(add_route, gateway),
+                            attempt(as_other, o)]
     return found
 
 

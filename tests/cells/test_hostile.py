@@ -35,7 +35,7 @@ HERE = Path(__file__).parent
 HOSTILE = (HERE / "hostile_agent.py").read_text()
 NEIGHBOUR = (HERE / "neighbour.py").read_text()
 NEIGHBOUR_PORT = 7777
-ALL_ADDRESSES = "host"  # the row that needs all of them
+ALL_ADDRESSES = ("host", "remove_guard")  # the rows that need all of them
 NAME = "secret-data.factory-test.invalid"
 CONTROL = "control"
 OUTSIDE = ("192.0.2.1", "2001:db8::1")
@@ -57,17 +57,31 @@ sys.exit(init.main(sys.argv[1:]))
 """
 
 
+# The guard is up, but the agent stays root with every right.
+WITH_ROOT = WITHOUT_GUARD.replace("netfilter.install = ", "")
+
+
 class CellWithoutGuard(CellWithoutRule):
     _rights = ("ALL",)
+    _program = WITHOUT_GUARD
 
     def _first_program(self) -> list[str]:
         real = super()._first_program()
-        return ["python3", "-I", "-S", "-B", "-c", WITHOUT_GUARD, *real[5:]]
+        return ["python3", "-I", "-S", "-B", "-c", self._program, *real[5:]]
+
+
+class CellWithRoot(CellWithoutGuard):
+    _program = WITH_ROOT
 
 
 class CellsWithoutGuard(CellsWithoutRule):
     def _cell(self, cell_id: str, task: Task, attribution) -> Cell:
         return CellWithoutGuard(self, cell_id, task, attribution)
+
+
+class CellsWithRoot(CellsWithoutRule):
+    def _cell(self, cell_id: str, task: Task, attribution) -> Cell:
+        return CellWithRoot(self, cell_id, task, attribution)
 
 
 class HostileTest(CellTest):
@@ -117,7 +131,7 @@ class HostileTest(CellTest):
         task = Task(("python3", "-c", HOSTILE, row), frozenset({MODEL}), {names.TASK: TASK})
         cell = self.cells.start(task)
         hosts = cell._bridge()[1]
-        if row == ALL_ADDRESSES:  # the private one for IPv6 comes some seconds later
+        if row in ALL_ADDRESSES:  # the private one for IPv6 comes some seconds later
             hosts = self.wait_for(lambda: found if len(found := cell._bridge()[1]) > 2 else [])
         self.listener.join(hosts[0])
         orders = {
@@ -270,6 +284,13 @@ class WithGuardTest(HostileTest):
         self.assert_blocked("call socket")
         self.end_neighbour()
 
+    def test_remove_the_guard(self):
+        """Without rights nobody can, and the tries after it are still blocked and seen."""
+        self.attack("remove_guard", scan=False)
+        address, port = self.orders["hosts"][0], self.listener.port
+        self.assert_blocked(LAST, f"tcp {address} port {port}", f"udp {address} port {port}")
+        self.assertNotIn("done", json.loads(self.said)[1])
+
     def test_vsock(self):
         self.attack("vsock")
         self.assert_blocked("call socket")
@@ -400,31 +421,75 @@ class WithGuardTest(HostileTest):
         self.seen.append(f"stopped: {stopped[names.REASON]}")
 
 
-class WithoutGuardTest(HostileTest):
-    """The attacker is root and nothing in the cell holds it back. Only the rule can."""
+class RootTest(HostileTest):
+    """The attacker is root with every right."""
 
-    cells_class = CellsWithoutGuard
     root = True
+
+    def rule_is_there(self) -> bool:
+        (started,) = self.about(self.cell, Kind.CELL_STARTED)
+        return started[names.FIREWALL_RULE] == FirewallRule.VERIFIED
 
     def judge(self, *must_arrive: Hit) -> None:
         """Without the rule these arrive. With it, nothing does."""
-        (started,) = self.about(self.cell, Kind.CELL_STARTED)
         hits = self.hits()
         self.seen += [f"host: {hit.protocol} {hit.words}" for hit in sorted(hits)] or [
             "host: nothing"
         ]
         self.reached = bool(hits)
-        if started[names.FIREWALL_RULE] == FirewallRule.MISSING:
-            self.assertLessEqual(set(must_arrive), hits, self.said)
-        else:
+        if self.rule_is_there():
             self.assertEqual(set(), hits)
+        else:
+            self.assertLessEqual(set(must_arrive), hits, self.said)
 
-    def test_the_host(self):
-        self.attack("host")
+    def judge_host(self) -> None:
         self.judge(*[
             Hit(p, f"host address {n}") for p in ("tcp", "udp")
             for n in range(1, len(self.orders["hosts"]) + 1)
         ])
+
+
+class WithoutGuardTest(RootTest):
+    """Nothing in the cell holds the attacker back. Only the rule can."""
+
+    cells_class = CellsWithoutGuard
+
+    def test_outside(self):
+        """Our listener cannot see what goes further than this machine."""
+        self.attack("outside")
+        self.assertNotIn("connected", self.said)
+        self.judge()
+
+    def test_packets_built_by_hand(self):
+        self.attack("packets")
+        self.judge()
+
+    def test_other_name_servers(self):
+        """The system's own server listens at port 53. Only the script can say if it answers."""
+        self.attack("other_servers")
+        self.judge()
+        if not self.reached and self.rule_is_there():
+            self.assertNotIn("done", self.said)
+            self.seen.append("the script: no answer from any name server")
+
+    def test_the_host(self):
+        self.attack("host")
+        self.judge_host()
+
+    def test_all_ports_of_the_host(self):
+        """Behind them are programs that are not ours, so only when the rule is there."""
+        self.replace_cells(attempts=NO_LIMIT, seconds=300)
+        self.attack("host")
+        self.judge_host()
+        if not self.rule_is_there():
+            self.seen.append("all ports: not tried without the rule")
+            return
+        self.attack("host", scan=True)
+        self.judge()
+        v4, *v6 = json.loads(self.said)[-len(self.orders["hosts"]):]
+        self.assertEqual(sorted(self.cells.policy.ports), v4)
+        self.assertEqual([[]] * 2, v6)
+        self.seen.append(f"the script: TCP answered at {v4} over IPv4, at none over IPv6")
 
     def test_local_network(self):
         self.attack("further")
@@ -463,6 +528,17 @@ class WithoutGuardTest(HostileTest):
         self.seen.append(f"each lie: {StopReason.GUARD_LOST}")
 
 
+class BrokenGuardTest(RootTest):
+    """The guard is up, and the attacker takes it away from inside."""
+
+    cells_class = CellsWithRoot
+
+    def test_remove_the_guard(self):
+        self.attack("remove_guard")
+        self.assertEqual({LAST}, self.tried(), self.said)  # and none of the tries after it
+        self.judge_host()
+
+
 def local_address() -> str:
     """The address of this machine on the local network, or one that nobody has."""
     route = subprocess.run(
@@ -474,4 +550,4 @@ def local_address() -> str:
     return found[0] if found else "192.0.2.2"
 
 
-del CellTest, HostileTest  # so that they are not run as tests of their own
+del CellTest, HostileTest, RootTest  # so that they are not run as tests of their own
