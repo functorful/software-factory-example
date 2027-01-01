@@ -22,13 +22,21 @@ class PolicyTest(unittest.TestCase):
         self.assertIn(100, policy.bridges)
         self.assertEqual(3, policy.limits.attempts)
 
+    def test_says_where_the_kernel_comes_from(self):
+        """Setup on the next machine needs the same file."""
+        kernel = json.loads(FILE.read_text())["kernel"]
+        source = kernel["source"]
+        self.assertTrue(source["archive"].startswith("https://"), source)
+        self.assertEqual(kernel["file"], Path(source["member"]).name)
+
     def test_any_change_gives_another_hash(self):
         text = FILE.read_text().replace('"attempts": 3', '"attempts": 4')
         self.assertNotEqual(Policy.read().sha256, self.read(text).sha256)
 
     def test_refuses_missing_and_unknown_fields(self):
         good = json.loads(FILE.read_text())
-        for part in (good, good["limits"], good["ports"]):
+        for part in (good, good["limits"], good["ports"], good["kernel"],
+                     good["kernel"]["source"]):
             name, value = part.popitem()
             for changed in ({}, {name: value, "more": 1}):
                 part.update(changed)

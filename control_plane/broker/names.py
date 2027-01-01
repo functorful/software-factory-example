@@ -9,6 +9,7 @@ import struct
 import threading
 
 from control_plane.evidence.ledger import Source
+from control_plane.wire.errors import DoorRefusal
 from control_plane.wire.http import Deadline
 from control_plane.wire.listen import Listener, Visitor
 
@@ -32,7 +33,10 @@ class NameServer:
         self._visitor = visitor
         self._known: set[str] = set()
         self._lock = threading.Lock()
-        self._door = Listener(address, port, bridge, sender, self._serve)
+        self._door = Listener(
+            address, port, bridge, sender, self._serve,
+            lambda target, reason: visitor.tried(Source.NAMES, target, reason, False),
+        )
         self.port = self._door.port
         self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         try:
@@ -68,15 +72,18 @@ class NameServer:
                 self._log(data)
 
     def _serve(self, connection: socket.socket) -> None:
-        """Over TCP the length comes first."""
+        """Over TCP the length comes first. What came is logged, also if more was promised."""
         deadline = Deadline(_SECONDS)
         data = b""
-        while len(data) < 2 or len(data) < 2 + int.from_bytes(data[:2]):
-            connection.settimeout(deadline.left())
-            part = connection.recv(4096)
-            if not part:
-                break
-            data += part
+        try:
+            while len(data) < 2 or len(data) < 2 + int.from_bytes(data[:2]):
+                connection.settimeout(deadline.left())
+                part = connection.recv(4096)
+                if not part:
+                    break
+                data += part
+        except (OSError, DoorRefusal):
+            pass  # too slow, or gone
         self._log(data[2:])
 
     def _log(self, data: bytes) -> None:

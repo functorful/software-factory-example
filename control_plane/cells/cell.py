@@ -167,6 +167,7 @@ class Cell:
         self.address = ""
         self.gateway_address = ""
         self._subnets: list[str] = []
+        self._kernel = Path()
         self._cells = cells
         self._policy = cells.policy
         self._runtime = cells.runtime
@@ -192,10 +193,10 @@ class Cell:
 
     def prepare(self) -> dict[str, Any]:
         """Makes the cell, checks it from outside, and says what was found."""
-        kernel = self._check_parts()
+        self._kernel = self._check_parts()
         subnet = self._make_network()
         self._runtime.create_volume(self.name, self._policy.limits.workspace_mib)
-        self._runtime.create_cell(self._arguments(kernel))
+        self._runtime.create_cell(self._arguments())
         self._start_client()
         self._expect(events.WAITING)
         self._check_from_outside()
@@ -257,13 +258,13 @@ class Cell:
             return subnet
         raise CellRefusal(CellReason.NO_FREE_NETWORK)
 
-    def _arguments(self, kernel: Path) -> list[str]:
+    def _arguments(self) -> list[str]:
         limits = self._policy.limits
         rights = [part for right in self._rights for part in ("--cap-add", right)]
         told = [part for item in self._told().items() for part in ("--env", "=".join(item))]
         return [
             "--interactive", *told, "--name", self.name, "--network", self.name,
-            "--read-only", "--cap-drop", "ALL", *rights, "--kernel", str(kernel),
+            "--read-only", "--cap-drop", "ALL", *rights, "--kernel", str(self._kernel),
             "--memory", f"{limits.memory_mib}M", "--cpus", str(limits.processors),
             "--ulimit", f"nproc={limits.processes}:{limits.processes}",
             "--ulimit", f"nofile={limits.open_files}:{limits.open_files}",
@@ -350,14 +351,19 @@ class Cell:
         visitor = Visitor(self.id, self._attribution, self._task.models, self.attempts.add)
         session = self._cells.broker.session(visitor)
         serve = (
-            (ports.gateway, lambda c: self._cells.gateway.serve(visitor, c)),
-            (ports.broker, session.serve),
+            (Source.GATEWAY, ports.gateway, lambda c: self._cells.gateway.serve(visitor, c)),
+            (Source.BROKER, ports.broker, session.serve),
         )
         place = (self.gateway_address, bridge, self.address)
         try:
-            for port, answer in serve:
+            for source, port, answer in serve:
                 address, tied_to, sender = place
-                self._doors.append(Listener(address, port, tied_to, sender, answer))
+                self._doors.append(Listener(
+                    address, port, tied_to, sender, answer,
+                    lambda target, reason, source=source: visitor.tried(
+                        source, target, reason, False
+                    ),
+                ))
             address, tied_to, sender = place
             self._doors.append(NameServer(address, ports.names, tied_to, sender, visitor))
         except OSError as error:
@@ -516,12 +522,16 @@ class Cell:
         self._runtime.delete_cell(self.name)
 
     def _keep_workspace(self, archive: Path, counts_as: CountsAs) -> dict[str, Any]:
-        """Copies the workspace out with a cell that has no network and no agent."""
+        """Copies the workspace out with a cell that has no network and no agent.
+
+        It mounts what a hostile agent wrote. So it gets the same kernel as the cell had.
+        """
         rights = [part for right in _READER_RIGHTS for part in ("--cap-add", right)]
         reader = self._runtime.run_reader(
             [
                 "--name", self.name + _READER, "--network", "none", "--no-dns", "--read-only",
-                "--cap-drop", "ALL", *rights, "--memory", _READER_MEMORY,
+                "--cap-drop", "ALL", *rights, "--kernel", str(self._kernel),
+                "--memory", _READER_MEMORY,
                 "--volume", f"{self.name}:{WORKSPACE}:ro", self._image(),
                 "tar", "--create", "--sparse", "--file=-", f"--directory={WORKSPACE}", ".",
             ]

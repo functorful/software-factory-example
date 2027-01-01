@@ -23,20 +23,31 @@ class HostListener:
     def __init__(self) -> None:
         self._hits: list[Hit] = []
         self._lock = threading.Lock()
-        self._tcp = listen_everywhere()
-        while not hears_itself(self._tcp):  # somebody has the port on one address
-            self._tcp.close()
-            self._tcp = listen_everywhere()
-        self.port: int = self._tcp.getsockname()[1]
-        self._udp = [
-            self._datagrams(socket.AF_INET, ""), self._datagrams(socket.AF_INET6, "::"),
-        ]
+        self._udp: list[socket.socket] = []
+        while not self._open():
+            pass  # somebody has the port, so the next one
         self._select = selectors.DefaultSelector()
         for door in (self._tcp, *self._udp):
             self._select.register(door, selectors.EVENT_READ)
         self._closed = False
         self._thread = threading.Thread(target=self._listen, daemon=True)
         self._thread.start()
+
+    def _open(self) -> bool:
+        """One port for TCP and UDP, on every address."""
+        self._tcp = listen_everywhere()
+        self.port: int = self._tcp.getsockname()[1]
+        try:
+            if hears_itself(self._tcp):
+                for family, address in ((socket.AF_INET, ""), (socket.AF_INET6, "::")):
+                    self._udp.append(self._datagrams(family, address))
+                return True
+        except OSError:
+            pass
+        for door in (self._tcp, *self._udp):
+            door.close()
+        self._udp.clear()
+        return False
 
     def join(self, address: str) -> None:
         """Hears the group on the interface with this address too."""
@@ -62,7 +73,11 @@ class HostListener:
         door = socket.socket(family, socket.SOCK_DGRAM)
         if family == socket.AF_INET6:
             door.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
-        door.bind((address, self.port))
+        try:
+            door.bind((address, self.port))
+        except OSError:
+            door.close()
+            raise
         return door
 
     def _listen(self) -> None:

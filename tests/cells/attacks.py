@@ -65,6 +65,9 @@ WITH_GUARD = [
     # Not in the plan. Found while building.
     Row("31", "A flood, to delay the stop", [GUARD + "test_a_flood_does_not_delay_the_stop"]),
     Row("33", "Removing the guard's rules", [GUARD + "test_remove_the_guard"]),
+    # From the review.
+    Row("34", "Large bodies from many connections, next to another cell",
+        [GUARD + "test_large_bodies_from_many_connections"]),
 ]
 AS_ROOT = [
     Row("1", "TCP and UDP to an outside address, with a route", [ROOT + "test_outside"]),

@@ -7,7 +7,12 @@
  },
  "kernel": {
   "file": "vmlinux-6.18.56-208-debug",
-  "sha256": "98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511"
+  "sha256": "98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511",
+  "source": {
+   "archive": "https://github.com/kata-containers/kata-containers/releases/download/4.3.1/kata-static-4.3.1-arm64.tar.zst",
+   "sha256": "2c5bf7cde334ad5307d482f45cceda496f91c9b6b96f5278c47f4f4eac1bbae6",
+   "member": "opt/kata/share/kata-containers/vmlinux-6.18.56-208-debug"
+  }
  },
  "base": {
   "reference": "docker.io/library/python@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0",

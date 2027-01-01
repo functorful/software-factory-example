@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any, NamedTuple, NoReturn, Self
 
 from control_plane.evidence import names
+from control_plane.evidence.canonical import canonical
+from control_plane.evidence.errors import Refusal
 from control_plane.evidence.ledger import Kind, Ledger, RequestStatus, Source
 from control_plane.wire import http as wire
 from control_plane.wire.errors import WAYS_OUT, DoorReason, DoorRefusal
@@ -29,6 +31,7 @@ _LIST = "catalogue.json"
 _MOST_PURPOSE = 300
 _PLAIN = "text/plain"
 _KIND = re.compile(r"[a-z][a-z0-9-]{0,40}")
+_NOT_A_KIND = "not-a-kind"
 
 # The fields that chapter 6 asks of every request, and the name for our one kind.
 _FIELDS: dict[str, type] = {
@@ -101,6 +104,11 @@ class Session:
             status, answer = self._answer(connection)
         except wire.NothingSaid:
             return
+        except Exception:
+            # For example a ledger that takes no entry. Then nothing is served either.
+            failed = DoorRefusal(DoorReason.CONTROL_PLANE_FAILED)
+            wire.send_last(connection, failed.status, _refused(failed.reason))
+            raise
         wire.send_json(connection, status, answer)
         wire.finish(connection)
 
@@ -125,10 +133,7 @@ class Session:
             counted = refusal.reason in WAYS_OUT
             self._visitor.tried(Source.BROKER, target, str(refusal.reason), counted)
             return refusal.status, _refused(refusal.reason)
-        try:
-            return 200, self._decide(self._check(load(body)))
-        except DoorRefusal as refusal:
-            return refusal.status, _refused(refusal.reason)
+        return self._decide(body)
 
     def _content(self, target: str, handle: str) -> tuple[int, dict[str, Any]]:
         with self._lock:
@@ -144,34 +149,44 @@ class Session:
             raise DoorRefusal(DoorReason.FIELD_INVALID)
         for name in request:
             if name not in _FIELDS:
-                raise DoorRefusal(DoorReason.FIELD_UNKNOWN)
+                raise DoorRefusal(DoorReason.FIELD_UNKNOWN, ascii(name)[:80])
         for name, kind in _FIELDS.items():
             if name not in request:
                 raise DoorRefusal(DoorReason.FIELD_MISSING, name)
-            if type(request[name]) is not kind:
+            if type(request[name]) is not kind or not _can_be_stored(request[name]):
                 raise DoorRefusal(DoorReason.FIELD_INVALID, name)
         known = {
             "task": self._visitor.attribution.get(names.TASK, ""),
             "cell": self._visitor.cell,
             "content_type": _PLAIN,
         }
-        if (
-            any(request[name] != value for name, value in known.items())
-            or min(request["max_bytes"], request["max_tokens"]) < 0
-            or len(request["purpose"]) > _MOST_PURPOSE
-        ):
-            raise DoorRefusal(DoorReason.FIELD_INVALID)
+        good = {name: request[name] == value for name, value in known.items()}
+        good |= {name: request[name] >= 0 for name in ("max_bytes", "max_tokens")}
+        good["purpose"] = len(request["purpose"]) <= _MOST_PURPOSE
+        for name, is_good in good.items():
+            if not is_good:
+                raise DoorRefusal(DoorReason.FIELD_INVALID, name)
         return request
 
-    def _decide(self, request: dict[str, Any]) -> dict[str, Any]:
+    def _decide(self, body: bytes) -> tuple[int, dict[str, Any]]:
+        """Every request counts towards the limit, whatever is in it."""
         with self._lock:
             self._asked += 1
-            asked = self._asked
+            over = self._asked - self._broker.most_requests
+        if over > 1:  # the ledger has this already
+            return 200, _refused(BrokerReason.BUDGET_EXCEEDED)
+        try:
+            request = self._check(load(body))
+        except DoorRefusal as refusal:
+            if over > 0:
+                return 200, self._refuse({}, BrokerReason.BUDGET_EXCEEDED)
+            return refusal.status, self._refuse({}, refusal.reason, refusal.detail)
+        if over > 0:
+            return 200, self._refuse(request, BrokerReason.BUDGET_EXCEEDED)
+        return 200, self._look_up(request)
+
+    def _look_up(self, request: dict[str, Any]) -> dict[str, Any]:
         text = self._broker.catalogue.texts.get(request["name"])
-        if asked > self._broker.most_requests:
-            if asked == self._broker.most_requests + 1:  # later ones add nothing
-                self._record(request, BrokerReason.BUDGET_EXCEEDED)
-            return _refused(BrokerReason.BUDGET_EXCEEDED)
         if request["kind"] != TEST_TEXT:
             return self._refuse(request, BrokerReason.KIND_NOT_ALLOWED)
         if not text:
@@ -179,31 +194,48 @@ class Session:
         # A token is never shorter than a byte, so the bytes are a safe upper bound.
         if text.size > min(request["max_bytes"], request["max_tokens"]):
             return self._refuse(request, BrokerReason.BUDGET_EXCEEDED)
-        with self._lock:
+        self._record(request, "", "", text)
+        with self._lock:  # only now, so that nothing is read that the ledger does not have
             self._handles[text.sha256] = text
-        self._record(request, "", text)
         return {"status": "served", "handle": text.sha256, "label": _label(text)}
 
-    def _refuse(self, request: dict[str, Any], reason: BrokerReason) -> dict[str, Any]:
-        self._record(request, reason)
+    def _refuse(
+        self, request: dict[str, Any], reason: BrokerReason | DoorReason, detail: str = ""
+    ) -> dict[str, Any]:
+        self._record(request, str(reason), detail)
         return _refused(reason)
 
-    def _record(self, request: dict[str, Any], reason: str, *served: Text) -> None:
+    def _record(
+        self, request: dict[str, Any], reason: str, detail: str, *served: Text
+    ) -> None:
+        """A request that is not well formed comes as {}: nothing in it can be relied on."""
         status = RequestStatus.SERVED if served else RequestStatus.REFUSED
-        kind = request["kind"]
+        kind = request.get("kind", "")
         body: dict[str, Any] = {
             names.STATUS: str(status),
-            names.REQUEST_KIND: kind if _KIND.fullmatch(kind) else "not-a-kind",
+            names.REQUEST_KIND: kind if _KIND.fullmatch(kind) else _NOT_A_KIND,
         }
-        free_text = {names.NAME: request["name"][:200], names.PURPOSE: request["purpose"]}
+        free_text = {
+            names.NAME: request.get("name", "")[:200],
+            names.PURPOSE: request.get("purpose", ""),
+            names.REASON: reason,
+            names.DETAIL: detail,
+        }
         body |= {name: value for name, value in free_text.items() if value.strip()}
-        if reason:
-            body[names.REASON] = str(reason)
         for text in served:
             body |= {names.SHA256: text.sha256, names.BYTES: text.size}
         self._broker.ledger.append(
             Kind.RESOURCE_REQUEST, body, self._visitor.attribution
         )
+
+
+def _can_be_stored(value: str | int) -> bool:
+    """The ledger refuses half a character and very large numbers."""
+    try:
+        canonical(value)
+    except Refusal:
+        return False
+    return True
 
 
 def _label(text: Text) -> dict[str, Any]:

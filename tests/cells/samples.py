@@ -68,5 +68,6 @@ CELL_BODIES: dict[str, dict[str, Any]] = {
         names.SHA256: digest("text"),
         names.BYTES: 1,
         names.PURPOSE: "a purpose",
+        names.DETAIL: "a-field",
     },
 }

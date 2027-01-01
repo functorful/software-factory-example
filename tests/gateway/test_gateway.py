@@ -5,19 +5,23 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from control_plane.evidence import names
 from control_plane.evidence.errors import Reason, Refusal
 from control_plane.evidence.ledger import CallStatus, Kind, Source
+from control_plane.gateway import messages
 from control_plane.gateway.gateway import Gateway, Provider as Target
 from control_plane.gateway.key import read_key
 from control_plane.wire.errors import DoorReason
 from control_plane.wire.http import Limits
-from control_plane.wire.listen import Listener
+from control_plane.wire.listen import CONNECTION, MOST_AT_ONCE, Listener
 from tests.gateway.provider import (
     BLOCK_START, EVENTS, MESSAGE, MODEL, START, STOP, USAGE, Provider, as_stream,
 )
-from tests.gateway.support import HOME, LOOPBACK, DoorTest, Reply, post, read_reply, talk
+from tests.gateway.support import (
+    HOME, LOOPBACK, DoorTest, Reply, post, read_reply, talk,
+)
 from tests.gateway.test_messages import (
     CUSTOM_TOOL, REQUEST, SEARCH_TOOL, SERVER_BLOCKS,
 )
@@ -31,7 +35,8 @@ LIMITS = Limits(
     head_bytes=8192, body_bytes=100_000, answer_bytes=100_000, request_seconds=1, seconds=15
 )
 AFTER_THE_END = b"[more after the end]"
-OTHER_CELL = "127.0.0.2"
+OTHER_SENDER = "127.0.0.2"
+OTHER_CELL = "cell-2"
 
 
 class GatewayTest(DoorTest):
@@ -51,6 +56,7 @@ class GatewayTest(DoorTest):
         door = Listener(
             HOME, 0, LOOPBACK, sender,
             lambda connection: self.gateway.serve(self.visitor, connection),
+            self.turned_away(Source.GATEWAY),
         )
         self.addCleanup(door.close)
         return door
@@ -287,13 +293,173 @@ class RefusedTest(GatewayTest):
 
     def test_another_sender(self):
         """The address of another cell, and nothing is read from it."""
-        door = self.listen(sender=OTHER_CELL)
+        door = self.listen(sender=OTHER_SENDER)
         with socket.create_connection((HOME, door.port), timeout=5) as stranger:
             try:
                 stranger.sendall(b"x")
                 self.assertEqual(b"", stranger.recv(1))
             except OSError:
                 pass
+        self.wait_for(lambda: self.tried)
+        self.assertEqual(
+            [(Source.GATEWAY, f"{CONNECTION} from {HOME}", DoorReason.SENDER_NOT_ALLOWED,
+              False)], self.tried,
+        )
+
+    def test_one_connection_too_many(self):
+        """The door serves so many at once. The next one is turned away, and that is seen."""
+        inside = [
+            socket.create_connection((HOME, self.door.port), timeout=5)
+            for _ in range(MOST_AT_ONCE)
+        ]
+        for cell in inside:
+            self.addCleanup(cell.close)
+        self.wait_for(lambda: self.gateway._running == MOST_AT_ONCE)
+        with socket.create_connection((HOME, self.door.port), timeout=0.5) as one_more:
+            self.assertEqual(b"", one_more.recv(1))
+        self.wait_for(lambda: self.tried)
+        self.assertEqual(
+            [(Source.GATEWAY, CONNECTION, DoorReason.TOO_MUCH_AT_ONCE, False)], self.tried
+        )
+        inside[0].close()
+        self.wait_for(lambda: self.gateway._running < MOST_AT_ONCE)
+        self.assertEqual(200, self.ask().status)
+
+    def test_a_request_that_is_broken_off_is_recorded(self):
+        cell = socket.create_connection((HOME, self.door.port), timeout=5)
+        cell.sendall(post(TARGET, b"{}", HEADERS, self.door.port)[:-1])
+        self.wait_for(lambda: self.gateway._running)
+        hang_up_at_once(cell)
+        self.wait_for(lambda: self.tried)
+        self.assertEqual((DoorReason.NOT_HTTP, False), self.tried[0][2:])
+
+    def test_too_much_nesting_is_recorded(self):
+        for levels in (300, 1500):
+            content = '[{"type":"tool_result","tool_use_id":"t","content":' * levels
+            said = '{"role":"user","content":' + content + '""' + "}]" * levels + "}"
+            body = f'{{"model":"{MODEL}","max_tokens":9,"messages":[{said}]}}'.encode()
+            with mock.patch("threading.excepthook"):
+                reply = self.raw(post(TARGET, body, HEADERS, self.door.port))
+            self.assert_reply(DoorReason.TOO_DEEP, reply)
+        self.assertEqual(
+            [(CallStatus.REFUSED, DoorReason.TOO_DEEP)] * 2,
+            [(c[names.STATUS], c[names.REASON]) for c in self.bodies(Kind.MODEL_CALL)],
+        )
+
+
+class OwnMistakeTest(GatewayTest):
+    """Something in our own code goes wrong. The call is recorded and answered anyway."""
+
+    def assert_recorded(self, where: Any, name: str) -> None:
+        broken = mock.Mock(side_effect=RuntimeError("a test"))
+        with (
+            mock.patch.object(where, name, broken),
+            mock.patch("threading.excepthook") as reported,
+        ):
+            reply = self.ask()
+            self.wait_for(lambda: reported.called)
+        self.assertEqual(
+            (500, DoorReason.CONTROL_PLANE_FAILED), (reply.status, reply.reason)
+        )
+        call = self.call()
+        self.assertEqual(
+            (CallStatus.FAILED, DoorReason.CONTROL_PLANE_FAILED),
+            (call[names.STATUS], call[names.REASON]),
+        )
+
+    def test_while_the_request_is_checked(self):
+        self.assert_recorded(messages, "check_request")
+
+    def test_while_the_answer_is_checked(self):
+        self.assert_recorded(messages, "check_answer")
+
+
+class TogetherTest(GatewayTest):
+    """What all calls in work of one cell may use, so that the others still get theirs."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.gateway._limits = LIMITS._replace(cell_bytes=LIMITS.body_bytes)
+        other = self.visitor._replace(cell=OTHER_CELL)
+        self.other_door = Listener(
+            HOME, 0, LOOPBACK, HOME, lambda c: self.gateway.serve(other, c),
+            self.turned_away(Source.GATEWAY),
+        )
+        self.addCleanup(self.other_door.close)
+
+    def test_a_cell_that_uses_up_its_share(self):
+        large = {**REQUEST, "system": "x" * (LIMITS.body_bytes * 2 // 3)}
+        whole = post(TARGET, json.dumps(large).encode(), HEADERS, self.door.port)
+        with socket.create_connection((HOME, self.door.port), timeout=5) as first:
+            first.sendall(whole[:-1])
+            time.sleep(0.2)
+            reply = self.ask(large)
+            self.assertEqual((429, DoorReason.TOO_MUCH_AT_ONCE), (reply.status, reply.reason))
+            self.assertEqual("rate_limit_error", reply.json()["error"]["type"])
+            at_other = post(TARGET, json.dumps(large).encode(), HEADERS, self.other_door.port)
+            self.assertEqual(200, talk(self.other_door.port, at_other).status)
+            first.sendall(whole[-1:])
+            self.assertEqual(200, read_reply(first).status)
+        self.assertEqual(200, self.ask(large).status)
+        self.assertEqual([(DoorReason.TOO_MUCH_AT_ONCE, False)], [t[2:] for t in self.tried])
+
+
+    def test_a_request_counts_until_its_answer_is_complete(self):
+        large = {**REQUEST, "system": "x" * (LIMITS.body_bytes * 2 // 3)}
+        halfway, go_on = threading.Event(), threading.Event()
+
+        def between(number: int) -> None:
+            if number == 1:
+                halfway.set()
+                go_on.wait(10)
+
+        whole = json.dumps(MESSAGE).encode()
+        self.provider.parts, self.provider.between = [whole[:9], whole[9:]], between
+        first = threading.Thread(target=self.ask, args=(large,))
+        first.start()
+        self.assertTrue(halfway.wait(10))
+        time.sleep(0.2)
+        reply = self.ask(large)
+        go_on.set()
+        first.join()
+        self.assertEqual(DoorReason.TOO_MUCH_AT_ONCE, reply.reason)
+
+    def test_the_bodies_of_a_cell_are_read_one_at_a_time(self):
+        """Values take far more memory than their text, and the share counts only the text."""
+        check, inside, most = messages.check_request, [], []
+
+        def slowly(*arguments: Any) -> messages.Checked:
+            inside.append(1)
+            most.append(len(inside))
+            time.sleep(0.1)
+            inside.pop()
+            return check(*arguments)
+
+        with mock.patch.object(messages, "check_request", slowly):
+            senders = [threading.Thread(target=self.ask) for _ in range(4)]
+            for sender in senders:
+                sender.start()
+            for sender in senders:
+                sender.join()
+        self.assertEqual([1] * 4, most)
+
+
+class SlowProviderTest(GatewayTest):
+    def test_the_time_limit_holds_for_the_whole_answer(self):
+        """Each pause is shorter than the limit, and together they are longer."""
+        seconds, pause = 2, 1.5
+        self.gateway._limits = LIMITS._replace(seconds=seconds)
+        self.provider.between = lambda number: time.sleep(pause)
+        for stream in (False, True):
+            self.provider.parts = [] if stream else [b"{", b"}", b" "]
+            start = time.monotonic()
+            self.ask({**REQUEST, "stream": stream})
+            self.assertLess(time.monotonic() - start, seconds + pause / 2)
+            call = self.bodies(Kind.MODEL_CALL)[-1]
+            self.assertEqual(
+                (CallStatus.FAILED, DoorReason.TIME_LIMIT),
+                (call[names.STATUS], call[names.REASON]),
+            )
 
 
 class AnswerTest(GatewayTest):
@@ -330,9 +496,7 @@ class AnswerTest(GatewayTest):
         body = json.dumps({**REQUEST, "stream": True}).encode()
         cell.sendall(post(TARGET, body, HEADERS, self.door.port))
         cell.recv(1)
-        reset_at_once = b"\1\0\0\0\0\0\0\0"
-        cell.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, reset_at_once)
-        cell.close()
+        hang_up_at_once(cell)
         gone.set()
         call = self.call()
         self.assertEqual((True, USAGE), (call[names.CELL_GONE], call[names.USAGE]))
@@ -383,10 +547,18 @@ class BridgeTest(DoorTest):
     def test_a_door_hears_only_its_own_interface(self):
         """Tied to another one, it does not even hear its own address."""
         other = next(name for _, name in socket.if_nameindex() if name != LOOPBACK)
-        door = Listener(HOME, 0, other, HOME, lambda connection: None)
+        door = Listener(
+            HOME, 0, other, HOME, lambda connection: None, self.turned_away(Source.GATEWAY)
+        )
         self.addCleanup(door.close)
         with self.assertRaises(OSError):
             socket.create_connection((HOME, door.port), timeout=0.5)
+
+
+def hang_up_at_once(connection: socket.socket) -> None:
+    """Without the usual goodbye."""
+    connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, b"\1\0\0\0\0\0\0\0")
+    connection.close()
 
 
 def read_rest(connection: socket.socket) -> bytes:

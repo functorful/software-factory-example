@@ -630,6 +630,9 @@
        },
        "purpose": {
         "$ref": "#/$defs/text"
+       },
+       "detail": {
+        "$ref": "#/$defs/text"
        }
       }
      },

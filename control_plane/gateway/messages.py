@@ -1,12 +1,12 @@
 """What passes in the one API format the gateway speaks: Anthropic's Messages API.
 
-Read from the provider's reference on 2026-12-31, for API version 2026-10-21. Everything
+Read from the provider's reference on 2027-01-01, for API version 2026-10-21. Everything
 here is a list of what is allowed. What the provider adds later is refused until someone
 has looked at it.
 """
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from typing import Any, NamedTuple
 
 from control_plane.wire.errors import DoorReason, DoorRefusal
@@ -33,6 +33,16 @@ _TOOL_FIELDS = frozenset(
     }
 )
 _TOOL_CHOICE_FIELDS = frozenset({"type", "name", "disable_parallel_tool_use"})
+
+# What needs a beta header is not here, because that header is refused too.
+_THINKING_FIELDS: dict[str, set[str]] = {
+    "adaptive": {"display"},
+    "enabled": {"display", "budget_tokens"},
+    "disabled": set(),
+    "between_tools": set(),
+}
+_DISPLAYS = frozenset({"summarized", "omitted", None})
+_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max", None})
 
 _CACHE = "cache_control"
 _BLOCK_FIELDS = {
@@ -125,7 +135,10 @@ def clean_error(answer: Any) -> dict[str, Any]:
 
 def error(refusal: DoorRefusal) -> dict[str, Any]:
     """Our refusal in the provider's form, so that the agent understands it."""
-    kind = "api_error" if refusal.status >= 500 else "invalid_request_error"
+    if refusal.reason == DoorReason.TOO_MUCH_AT_ONCE:
+        kind = "rate_limit_error"  # agents wait and try again when they see this
+    else:
+        kind = "api_error" if refusal.status >= 500 else "invalid_request_error"
     return {"type": _ERROR, _ERROR: {"type": kind, "message": str(refusal)}}
 
 
@@ -150,6 +163,7 @@ def _keep_local_tools(request: dict[str, Any]) -> list[str]:
             removed.append(ascii(kind).strip("'")[:80])
             continue
         _known(tool, _TOOL_FIELDS, "tool")
+        _cache(tool.get(_CACHE), f"tool.{_CACHE}")
         if tool.get("allowed_callers", ["direct"]) != ["direct"]:
             raise DoorRefusal(DoorReason.FIELD_INVALID, "tool.allowed_callers")
         kept.append(tool)
@@ -181,6 +195,7 @@ def _content(value: Any, where: str) -> None:
         if not isinstance(kind, str) or kind not in _BLOCK_FIELDS:
             raise DoorRefusal(DoorReason.FIELD_INVALID, f"{where}.type")
         _known(block, _BLOCK_FIELDS[kind] | {"type"}, where)
+        _cache(block.get(_CACHE), f"{where}.{_CACHE}")
         if "source" in _BLOCK_FIELDS[kind]:
             _source(block.get("source"), f"{where}.source")
         if kind == "tool_result" and "content" in block:
@@ -213,6 +228,43 @@ def _tools(value: Any, where: str) -> None:
 
 def _tool_choice(value: Any, where: str) -> None:
     _known(_object(value, where), _TOOL_CHOICE_FIELDS, where)
+
+
+def _texts(value: Any, where: str) -> None:
+    for item in _list(value, where):
+        _typed(item, str, where)
+
+
+def _thinking(value: Any, where: str) -> None:
+    """Each type has its own fields."""
+    _one_of(_object(value, where).get("type"), _THINKING_FIELDS, f"{where}.type")
+    _known(value, _THINKING_FIELDS[value["type"]] | {"type"}, where)
+    _one_of(value.get("display"), _DISPLAYS, f"{where}.display")
+    _typed(value.get("budget_tokens", 0), int, f"{where}.budget_tokens")
+
+
+def _output_config(value: Any, where: str) -> None:
+    _known(_object(value, where), {"effort", "format"}, where)
+    _one_of(value.get("effort"), _EFFORTS, f"{where}.effort")
+    form = value.get("format")
+    if form is not None:
+        where = f"{where}.format"
+        _known(_object(form, where), {"type", "schema"}, where)
+        _one_of(form.get("type"), {"json_schema"}, f"{where}.type")
+        _object(form.get("schema"), f"{where}.schema")
+
+
+def _cache(value: Any, where: str) -> None:
+    if value is not None:
+        _known(_object(value, where), {"type", "ttl"}, where)
+        _one_of(value.get("type"), {"ephemeral"}, f"{where}.type")
+        _one_of(value.get("ttl", "5m"), {"5m", "1h"}, f"{where}.ttl")
+
+
+def _one_of(value: Any, allowed: Collection[str | None], where: str) -> None:
+    """A value that is not on the list is as unknown as a field that is not."""
+    if not isinstance(value, str | None) or value not in allowed:
+        raise DoorRefusal(DoorReason.FIELD_UNKNOWN, where)
 
 
 def _known(value: dict[str, Any], fields: set[str] | frozenset[str], where: str) -> None:
@@ -248,12 +300,12 @@ _TOP: dict[str, Callable[[Any, str], None]] = {
     "messages": _messages,
     "system": _system,
     "stream": _is(bool),
-    "stop_sequences": _is(list),
+    "stop_sequences": _texts,
     "tools": _tools,
     "tool_choice": _tool_choice,
-    "thinking": _is(dict),
-    "output_config": _is(dict),
-    _CACHE: _is(dict),
+    "thinking": _thinking,
+    "output_config": _output_config,
+    _CACHE: _cache,
 }
 
 

@@ -6,11 +6,11 @@ because the provider charges for it.
 """
 
 import http.client
+import io
 import json
 import socket
 import ssl
 import threading
-import time
 from collections.abc import Iterator
 from typing import Any, NamedTuple, Self
 
@@ -23,11 +23,13 @@ from control_plane.gateway.key import ProviderKey
 from control_plane.wire import http as wire
 from control_plane.wire.errors import WAYS_OUT, DoorReason, DoorRefusal
 from control_plane.wire.listen import Visitor
+from control_plane.wire.room import Place, Room
 from control_plane.wire.strict_json import load
 
 _HTTPS = 443
 _THIS_MACHINE = "127.0.0.1"
 _VERSION = "anthropic-version"
+_CONNECT_SECONDS = 30
 
 # What an agent may send. Only the version is passed on, and only a known one.
 _HEADERS = frozenset(
@@ -36,6 +38,9 @@ _HEADERS = frozenset(
 )
 # The answer broke a rule. Everything else that goes wrong is a failure.
 _BROKE_A_RULE = frozenset({DoorReason.PROVIDER_TOOL_USED, DoorReason.KEY_IN_ANSWER})
+_NOT_UNDERSTOOD = frozenset(
+    {DoorReason.NOT_JSON, DoorReason.TOO_DEEP, DoorReason.TOO_LARGE}
+)
 
 
 class Provider(NamedTuple):
@@ -59,10 +64,43 @@ class Provider(NamedTuple):
         return http.client.HTTPConnection(_THIS_MACHINE, self.port, timeout=seconds)
 
 
+class _TimedSocket:
+    """Gives the answer of the provider. No wait is longer than what is left of the call."""
+
+    def __init__(self, connection: socket.socket, deadline: wire.Deadline) -> None:
+        self._connection = connection
+        self._deadline = deadline
+
+    def makefile(self, mode: str) -> io.BufferedReader:
+        return io.BufferedReader(_TimedAnswer(self._connection, self._deadline))
+
+
+class _TimedAnswer(io.RawIOBase):
+    def __init__(self, connection: socket.socket, deadline: wire.Deadline) -> None:
+        self._connection = connection
+        self._deadline = deadline
+        self._answer = connection.makefile("rb", buffering=0)
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int | None:
+        self._connection.settimeout(self._deadline.left())
+        try:
+            return self._answer.readinto(buffer)
+        except TimeoutError:
+            raise DoorRefusal(DoorReason.TIME_LIMIT) from None
+
+    def close(self) -> None:
+        self._answer.close()
+        super().close()
+
+
 class _Call:
     """What the ledger will say about one call."""
 
     def __init__(self) -> None:
+        self.recorded = False
         self.model = ""
         self.stream = False
         self.removed: tuple[str, ...] = ()
@@ -83,6 +121,7 @@ class Gateway:
         self._provider = provider
         self._key = key
         self._limits = limits
+        self._room = Room()
         self._running = 0
         self._changed = threading.Condition()
 
@@ -106,28 +145,59 @@ class Gateway:
         wire.finish(connection)
 
     def _serve(self, visitor: Visitor, connection: socket.socket) -> None:
-        end = time.monotonic() + self._limits.seconds
-        try:
-            body, version = self._read(visitor, connection)
-        except DoorRefusal as refusal:
-            _answer(connection, refusal)
-            return
         call = _Call()
+        cell = _Cell(connection, call)
+        deadline = wire.Deadline(self._limits.seconds)
         try:
-            checked = messages.check_request(body, visitor.models)
+            with self._room.enter(visitor.cell, self._limits.cell_bytes) as place:
+                self._serve_in(place, visitor, connection, cell, call, deadline)
+        except wire.NothingSaid:
+            raise
+        except Exception:
+            # A mistake of our own. It must not be a way to make a call without a trace.
+            failed = DoorRefusal(DoorReason.CONTROL_PLANE_FAILED)
+            try:
+                if not call.recorded:
+                    self._record(visitor, call, CallStatus.FAILED, str(failed.reason))
+            finally:
+                cell.refuse(failed)
+                wire.finish(connection)
+            raise
+
+    def _serve_in(
+        self,
+        place: Place,
+        visitor: Visitor,
+        connection: socket.socket,
+        cell: "_Cell",
+        call: _Call,
+        deadline: wire.Deadline,
+    ) -> None:
+        try:
+            body, version = self._read(visitor, connection, place)
+        except DoorRefusal as refusal:
+            call.recorded = True
+            cell.refuse(refusal)
+            return
+        try:
+            with place.alone(deadline):
+                checked = messages.check_request(body, visitor.models)
+            place.hold(len(checked.body))
         except DoorRefusal as refusal:
             self._record(visitor, call, CallStatus.REFUSED, str(refusal.reason))
-            _answer(connection, refusal)
+            cell.refuse(refusal)
             return
+        del body
         call.model, call.stream, call.removed = checked.model, checked.stream, checked.removed
-        deadline = wire.Deadline(end - time.monotonic())
-        upstream = self._provider.connect(deadline.left())
+        upstream = self._provider.connect(min(deadline.left(), _CONNECT_SECONDS))
         try:
-            self._forward(visitor, connection, upstream, checked, version, call, deadline)
+            self._forward(visitor, cell, upstream, checked, version, call, deadline, place)
         finally:
             upstream.close()
 
-    def _read(self, visitor: Visitor, connection: socket.socket) -> tuple[bytes, str]:
+    def _read(
+        self, visitor: Visitor, connection: socket.socket, place: Place
+    ) -> tuple[bytes, str]:
         """The body and the API version, if this door is meant for the request."""
         deadline = wire.Deadline(self._limits.request_seconds)
         target = "no request"
@@ -135,7 +205,7 @@ class Gateway:
             head = wire.read_head(connection, self._limits, deadline)
             target = f"{head.method} {head.target[:200]}"
             self._check_head(head, connection)
-            body = wire.read_body(connection, head, self._limits, deadline)
+            body = wire.read_body(connection, head, self._limits, deadline, place.hold)
             self._check_headers(head)
         except DoorRefusal as refusal:
             counted = refusal.reason in WAYS_OUT
@@ -164,32 +234,32 @@ class Gateway:
     def _forward(
         self,
         visitor: Visitor,
-        connection: socket.socket,
+        cell: "_Cell",
         upstream: http.client.HTTPConnection,
         checked: messages.Checked,
         version: str,
         call: _Call,
         deadline: wire.Deadline,
+        place: Place,
     ) -> None:
-        cell = _Cell(connection, call)
         try:
-            response = self._send(upstream, checked.body, version, call)
+            response = self._send(upstream, checked.body, version, call, deadline)
             if call.provider_status != 200:
-                answer = messages.clean_error(load(self._read_all(response, deadline)))
+                answer = messages.clean_error(load(self._read_all(response, place)))
                 self._refuse_key(answer)
                 reason = f"status-{call.provider_status}"
                 self._record(visitor, call, CallStatus.FAILED, reason)
                 cell.send_json(call.provider_status, answer)
                 return
             if call.stream:
-                self._pass_stream(cell, response, call, deadline)
+                self._pass_stream(cell, response, call)
             else:
-                answer = load(self._read_all(response, deadline))
+                answer = load(self._read_all(response, place))
                 messages.add_usage(call.usage, answer if isinstance(answer, dict) else {})
                 messages.check_answer(answer)
                 self._refuse_key(answer)
         except DoorRefusal as refusal:
-            if refusal.reason == DoorReason.NOT_JSON:
+            if refusal.reason in _NOT_UNDERSTOOD:
                 refusal = DoorRefusal(DoorReason.ANSWER_NOT_UNDERSTOOD)
             broke = refusal.reason in _BROKE_A_RULE
             status = CallStatus.ENDED if broke else CallStatus.FAILED
@@ -203,7 +273,12 @@ class Gateway:
             cell.send_json(200, answer)
 
     def _send(
-        self, upstream: http.client.HTTPConnection, body: bytes, version: str, call: _Call
+        self,
+        upstream: http.client.HTTPConnection,
+        body: bytes,
+        version: str,
+        call: _Call,
+        deadline: wire.Deadline,
     ) -> http.client.HTTPResponse:
         headers = {
             "content-type": wire.JSON,
@@ -212,7 +287,12 @@ class Gateway:
             _VERSION: version,
             "x-api-key": self._key.reveal(),
         }
+        upstream.response_class = lambda connection, *more, **named: (
+            http.client.HTTPResponse(_TimedSocket(connection, deadline), *more, **named)
+        )
         try:
+            upstream.connect()
+            upstream.sock.settimeout(deadline.left())
             upstream.request("POST", messages.PATH, body, headers)
             response = upstream.getresponse()
         except (OSError, http.client.HTTPException):
@@ -231,12 +311,11 @@ class Gateway:
         cell: "_Cell",
         response: http.client.HTTPResponse,
         call: _Call,
-        deadline: wire.Deadline,
     ) -> None:
         """Sends each event on once it is checked. After a bad one, it only reads."""
         problems: list[DoorRefusal] = []
         last = ""
-        for event in _events(self._read_parts(response, deadline)):
+        for event in _events(self._read_parts(response)):
             messages.add_usage(call.usage, event)
             last = event.get("type")
             if problems:
@@ -254,17 +333,17 @@ class Gateway:
         if last != messages.STOP_EVENT:
             raise DoorRefusal(DoorReason.PROVIDER_FAILED, "the answer was cut")
 
-    def _read_all(
-        self, response: http.client.HTTPResponse, deadline: wire.Deadline
-    ) -> bytes:
-        return b"".join(self._read_parts(response, deadline))
+    def _read_all(self, response: http.client.HTTPResponse, place: Place) -> bytes:
+        """Counts on top of the request, which stays until the call ends."""
+        parts = []
+        for part in self._read_parts(response):
+            parts.append(part)
+            place.hold_more(len(part))
+        return b"".join(parts)
 
-    def _read_parts(
-        self, response: http.client.HTTPResponse, deadline: wire.Deadline
-    ) -> Iterator[bytes]:
+    def _read_parts(self, response: http.client.HTTPResponse) -> Iterator[bytes]:
         size = 0
         while True:
-            deadline.left()
             try:
                 part = response.read1(65536)
             except (OSError, http.client.HTTPException):
@@ -297,6 +376,7 @@ class Gateway:
             body[names.PROVIDER_STATUS] = call.provider_status
         model = {names.MODEL: call.model} if call.model else {}
         self._ledger.append(Kind.MODEL_CALL, body, {**visitor.attribution, **model})
+        call.recorded = True
 
 
 class _Cell:
@@ -338,10 +418,6 @@ class _Cell:
             send()
         except OSError:
             self._call.cell_gone = True
-
-
-def _answer(connection: socket.socket, refusal: DoorRefusal) -> None:
-    wire.send_json(connection, refusal.status, messages.error(refusal))
 
 
 def _events(parts: Iterator[bytes]) -> Iterator[dict[str, Any]]:

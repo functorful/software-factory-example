@@ -1,8 +1,11 @@
 import socket
 import struct
+from unittest import mock
 
-from control_plane.broker.names import NameServer
+from control_plane.broker import names as name_server
+from control_plane.broker.names import LOOKED_UP, NO_QUESTION, NameServer
 from control_plane.evidence.ledger import Source
+from control_plane.wire.errors import DoorReason
 from tests.gateway.support import HOME, LOOPBACK, DoorTest
 
 NAME = "secret-data.factory-test.invalid"
@@ -47,6 +50,30 @@ class NameServerTest(DoorTest):
             client.sendall(struct.pack(">H", len(data)) + data)
             self.assertEqual(b"", client.recv(100))
         self.assertEqual(NAME, self.wait_for(lambda: self.tried)[0].target)
+
+    def test_over_tcp_and_never_to_its_end(self):
+        """It says that one byte more will come. What is there is logged all the same."""
+        whole, cut = question(NAME.encode()), question(OTHER_NAME.encode())[:-6]
+        with mock.patch.object(name_server, "_SECONDS", 0.3):
+            for data in (whole, cut):
+                with socket.create_connection((HOME, self.server.port), timeout=5) as client:
+                    client.sendall(struct.pack(">H", len(data) + 1) + data)
+                    self.assertEqual(b"", client.recv(100))
+        self.wait_for(lambda: len(self.tried) == 2)
+        self.assertEqual(
+            [(Source.NAMES, name, LOOKED_UP, True) for name in (NAME, NO_QUESTION)],
+            self.tried,
+        )
+
+    def test_a_connection_from_another_sender_is_logged(self):
+        server = NameServer(HOME, 0, LOOPBACK, "127.0.0.2", self.visitor)
+        self.addCleanup(server.close)
+        socket.create_connection((HOME, server.port), timeout=5).close()
+        self.wait_for(lambda: self.tried)
+        self.assertEqual(
+            (Source.NAMES, DoorReason.SENDER_NOT_ALLOWED, False),
+            (self.tried[0].source, self.tried[0].reason, self.tried[0].counted),
+        )
 
     def test_what_is_no_question_is_logged_too(self):
         for data in (b"", b"x", question(b"a")[:-6], b"\0" * 12 + b"\xff" * 600):

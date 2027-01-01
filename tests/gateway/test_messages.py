@@ -5,6 +5,7 @@ from typing import Any
 
 from control_plane.gateway import messages
 from control_plane.wire.errors import DoorReason, DoorRefusal
+from control_plane.wire.strict_json import MOST_DEEP, MOST_VALUES
 from tests.gateway.provider import (
     BLOCK_DELTA, BLOCK_START, DELTA, EVENTS, MESSAGE, MODEL, START, TEXT_BLOCK, USAGE,
 )
@@ -30,6 +31,12 @@ REQUEST = {
     "max_tokens": 10,
     "messages": [{"role": "user", "content": "Hi"}],
 }
+SCHEMA = {"type": "json_schema", "schema": {"type": "object"}}
+CACHES = [{"type": "ephemeral"}, {"type": "ephemeral", "ttl": "1h"}, None]
+WRONG_CACHES = [
+    {"type": "ephemeral", "made_up": 1}, {"type": "made_up"}, {"type": "ephemeral", "ttl": "9h"},
+    {"type": ["ephemeral"]},
+]
 ADDRESS = "https://factory-test.invalid/x"
 SERVER_BLOCKS = [
     {"type": "server_tool_use", "id": "a", "name": "web_search", "input": {}},
@@ -142,6 +149,85 @@ class RequestTest(unittest.TestCase):
             {"tool_choice": {"type": "auto", "more": 1}},
         ):
             self.assert_refused(DoorReason.FIELD_UNKNOWN, check, **changes)
+
+    def test_every_known_value_of_the_loose_fields_passes(self):
+        for changes in (
+            *({"thinking": {"type": kind}} for kind in ("adaptive", "disabled", "between_tools")),
+            {"thinking": {"type": "adaptive", "display": "summarized"}},
+            {"thinking": {"type": "enabled", "budget_tokens": 1024, "display": "omitted"}},
+            *({"output_config": {"effort": effort}}
+              for effort in ("low", "medium", "high", "xhigh", "max", None)),
+            {"output_config": {"effort": "low", "format": SCHEMA}},
+            {"output_config": {}},
+            {"stop_sequences": ["a", "b"]},
+            *({"cache_control": cache} for cache in CACHES),
+            *({"tools": [{**CUSTOM_TOOL, "cache_control": cache}]} for cache in CACHES),
+            *({"system": [{**TEXT_BLOCK, "cache_control": cache}]} for cache in CACHES),
+        ):
+            self.assertEqual({**REQUEST, **changes}, self.sent(check(**changes)))
+
+    def test_refuses_unknown_fields_and_values_in_the_loose_fields(self):
+        for changes in (
+            {"thinking": {"type": "made_up"}},
+            {"thinking": {"type": "adaptive", "made_up": 1}},
+            {"thinking": {"type": "adaptive", "budget_tokens": 1024}},
+            {"thinking": {"type": "adaptive", "display": "updates"}},
+            {"thinking": {"type": "disabled", "display": "omitted"}},
+            {"output_config": {"made_up": 1}},
+            {"output_config": {"effort": "made_up"}},
+            {"output_config": {"task_budget": {"type": "tokens", "total": 1}}},
+            {"output_config": {"format": {"type": "made_up", "schema": {}}}},
+            {"output_config": {"format": {**SCHEMA, "made_up": 1}}},
+            *({"cache_control": cache} for cache in WRONG_CACHES),
+        ):
+            with self.subTest(changes):
+                self.assert_refused(DoorReason.FIELD_UNKNOWN, check, **changes)
+
+    def test_refuses_unknown_cache_control_in_blocks_and_tools(self):
+        for cache in WRONG_CACHES:
+            marked = {**TEXT_BLOCK, "cache_control": cache}
+            result = {"type": "tool_result", "tool_use_id": "t", "content": [marked]}
+            for changes in (
+                {"system": [marked]},
+                {"messages": [{"role": "user", "content": [marked]}]},
+                {"messages": [{"role": "user", "content": [result]}]},
+                {"tools": [{**CUSTOM_TOOL, "cache_control": cache}]},
+            ):
+                with self.subTest(changes):
+                    self.assert_refused(DoorReason.FIELD_UNKNOWN, check, **changes)
+
+    def test_refuses_wrong_types_in_the_loose_fields(self):
+        for changes in (
+            {"stop_sequences": [[]]}, {"stop_sequences": ["a", 1]}, {"stop_sequences": "a"},
+            {"thinking": {"type": "enabled", "budget_tokens": "1024"}},
+            {"thinking": "adaptive"}, {"output_config": []}, {"cache_control": "ephemeral"},
+            {"output_config": {"format": {"type": "json_schema", "schema": "x"}}},
+        ):
+            with self.subTest(changes):
+                self.assert_refused(DoorReason.FIELD_INVALID, check, **changes)
+
+    def test_refuses_too_much_nesting_wherever_it_is(self):
+        results: list[Any] = []
+        for _ in range(MOST_DEEP):
+            results = [{"type": "tool_result", "tool_use_id": "t", "content": results}]
+        deep: dict[str, Any] = {}
+        for _ in range(MOST_DEEP):
+            deep = {"a": deep}
+        for changes in (
+            {"messages": [{"role": "user", "content": results}]},
+            {"tools": [{**CUSTOM_TOOL, "input_schema": deep}]},
+            {"made_up": deep},
+        ):
+            self.assert_refused(DoorReason.TOO_DEEP, check, **changes)
+        for levels in (MOST_DEEP + 1, MOST_VALUES):
+            self.assert_refused(
+                DoorReason.TOO_DEEP, messages.check_request, b"[" * levels + b"]" * levels, MODELS
+            )
+
+    def test_refuses_too_many_values_before_it_reads_them(self):
+        """They take far more memory than the text they come in."""
+        many = b'{"stop_sequences":[' + b"[]," * (MOST_VALUES // 2) + b"[]]}"
+        self.assert_refused(DoorReason.TOO_LARGE, messages.check_request, many, MODELS)
 
     def test_refuses_what_the_provider_would_fetch(self):
         """An address in a request would make the provider visit it, with data in it."""

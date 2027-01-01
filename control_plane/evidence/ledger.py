@@ -191,6 +191,7 @@ BODIES: dict[str, fields.Check] = {
             names.SHA256: fields.sha256,
             names.BYTES: fields.count,
             names.PURPOSE: fields.text,
+            names.DETAIL: fields.text,  # the field that was wrong, and never its value
         },
     ),
 }

@@ -7,7 +7,7 @@ import json
 import re
 import socket
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any, NamedTuple
 
 from control_plane.wire.errors import DoorReason, DoorRefusal
@@ -24,8 +24,9 @@ _LINGER_SECONDS = 1
 
 class Limits(NamedTuple):
     head_bytes: int = 32 * 1024
-    body_bytes: int = 32 * 1024 * 1024
+    body_bytes: int = 16 * 1024 * 1024
     answer_bytes: int = 32 * 1024 * 1024
+    cell_bytes: int = 64 * 1024 * 1024  # all calls in work of one cell together
     request_seconds: float = 30  # until the whole request is there
     seconds: float = 900  # for the whole exchange
 
@@ -85,9 +86,13 @@ def read_head(connection: socket.socket, limits: Limits, deadline: Deadline) -> 
 
 
 def read_body(
-    connection: socket.socket, head: Head, limits: Limits, deadline: Deadline
+    connection: socket.socket,
+    head: Head,
+    limits: Limits,
+    deadline: Deadline,
+    hold: Callable[[int], None] = lambda size: None,
 ) -> bytes:
-    """Exactly as many bytes as the one length says."""
+    """Exactly as many bytes as the one length says. `hold` hears it before they come."""
     length = head.headers.get("content-length", "")
     if "transfer-encoding" in head.headers or not _LENGTH.fullmatch(length):
         raise DoorRefusal(DoorReason.LENGTH_UNCLEAR)
@@ -96,6 +101,7 @@ def read_body(
         raise DoorRefusal(DoorReason.TOO_LARGE, "body")
     if len(head.rest) > size:
         raise DoorRefusal(DoorReason.LENGTH_UNCLEAR, "more than the length says")
+    hold(size)
     parts, missing = [head.rest], size - len(head.rest)
     while missing:
         parts.append(_receive(connection, min(missing, 1024 * 1024), deadline))
@@ -123,6 +129,15 @@ class Stream:
         _send(self._connection, b"0\r\n\r\n")
 
 
+def send_last(connection: socket.socket, status: int, value: Any) -> None:
+    """An answer after a mistake of our own. Whoever asked may have gone already."""
+    try:
+        send_json(connection, status, value)
+    except OSError:
+        return
+    finish(connection)
+
+
 def finish(connection: socket.socket) -> None:
     """Closes so that the answer still arrives when not everything was read."""
     try:
@@ -147,6 +162,8 @@ def _receive(connection: socket.socket, most: int, deadline: Deadline) -> bytes:
         data = connection.recv(most)
     except TimeoutError:
         raise DoorRefusal(DoorReason.TIME_LIMIT) from None
+    except OSError:
+        raise _Ended from None  # it hung up without a goodbye
     if not data:
         raise _Ended
     return data

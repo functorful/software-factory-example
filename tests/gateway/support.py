@@ -56,6 +56,9 @@ class DoorTest(EvidenceTest):
             tried=lambda *what: self.tried.append(Tried(*what)),
         )
 
+    def turned_away(self, source: Source) -> Callable[[str, str], None]:
+        return lambda target, reason: self.visitor.tried(source, target, reason, False)
+
     def bodies(self, kind: str) -> list[dict[str, Any]]:
         return [entry[names.BODY] for entry in self.entries(kind)]
 

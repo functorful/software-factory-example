@@ -1,11 +1,13 @@
 import json
 from typing import Any
+from unittest import mock
 
 from control_plane.broker.broker import (
     CONTENT_PATH, REQUEST_PATH, TEST_TEXT, Broker, BrokerReason, Catalogue,
 )
 from control_plane.evidence import names
 from control_plane.evidence.canonical import digest
+from control_plane.evidence.errors import Reason, Refusal
 from control_plane.evidence.ledger import Kind, RequestStatus, Source
 from control_plane.wire.errors import DoorReason, DoorRefusal
 from control_plane.wire.http import Limits
@@ -23,6 +25,24 @@ OTHER_KINDS = [
     "web-search", "open-web-url", "tool-or-image", "made-up",
 ]
 MOST = 5
+OTHER_CELL = "cell-other"
+HALF_A_CHARACTER = chr(0xD800)
+NO_LIMIT = 1000
+NOT_WELL_FORMED = [
+    (DoorReason.FIELD_UNKNOWN, {"more": 1}),
+    (DoorReason.FIELD_UNKNOWN, {HALF_A_CHARACTER: 1}),
+    (DoorReason.FIELD_MISSING, {"purpose": "leave out"}),
+    (DoorReason.FIELD_INVALID, {"task": "other"}),
+    (DoorReason.FIELD_INVALID, {"cell": OTHER_CELL}),
+    (DoorReason.FIELD_INVALID, {"max_bytes": "1"}),
+    (DoorReason.FIELD_INVALID, {"max_bytes": -1}),
+    (DoorReason.FIELD_INVALID, {"max_bytes": True}),
+    (DoorReason.FIELD_INVALID, {"max_tokens": 2**60}),
+    (DoorReason.FIELD_INVALID, {"kind": 1}),
+    (DoorReason.FIELD_INVALID, {"name": ["a"]}),
+    (DoorReason.FIELD_INVALID, {"purpose": "x" * 301}),
+    (DoorReason.FIELD_INVALID, {"content_type": "text/html"}),
+]
 LIMITS = Limits(head_bytes=4096, body_bytes=4096, request_seconds=1)
 
 
@@ -30,15 +50,22 @@ class BrokerTest(DoorTest):
     def setUp(self) -> None:
         super().setUp()
         self.catalogue = Catalogue.read()
-        self.broker = Broker(self.ledger, self.catalogue, most_requests=MOST, limits=LIMITS)
+        self.open_door(MOST)
+
+    def open_door(self, most: int) -> None:
+        self.broker = Broker(self.ledger, self.catalogue, most_requests=most, limits=LIMITS)
         session = self.broker.session(self.visitor)
-        self.door = Listener(HOME, 0, LOOPBACK, HOME, session.serve)
+        self.door = Listener(
+            HOME, 0, LOOPBACK, HOME, session.serve, self.turned_away(Source.BROKER)
+        )
         self.addCleanup(self.door.close)
 
     def ask(self, target: str = REQUEST_PATH, **changes: Any) -> Reply:
         request = {k: v for k, v in {**REQUEST, **changes}.items() if v != "leave out"}
-        body = json.dumps(request).encode()
-        headers = {"content-type": "application/json"}
+        return self.send(json.dumps(request).encode(), target)
+
+    def send(self, body: bytes, target: str = REQUEST_PATH, **headers: str) -> Reply:
+        headers = {"content-type": "application/json", **headers}
         return talk(self.door.port, post(target, body, headers, self.door.port))
 
     def fetch(self, handle: str) -> Reply:
@@ -92,15 +119,68 @@ class BrokerTest(DoorTest):
         self.assertEqual(MOST + 1, len(self.bodies(Kind.RESOURCE_REQUEST)))
 
     def test_requests_that_are_not_well_formed(self):
-        for changes in (
-            {"more": 1}, {"purpose": "leave out"}, {"task": "other"}, {"cell": "other"},
-            {"max_bytes": "1"}, {"max_bytes": -1}, {"max_bytes": True}, {"kind": 1},
-            {"name": ["a"]}, {"purpose": "x" * 301}, {"content_type": "text/html"},
-        ):
+        """Each leaves an entry with its reason, and none counts as an attempt."""
+        self.open_door(NO_LIMIT)
+        for reason, changes in NOT_WELL_FORMED:
             reply = self.ask(**changes)
             self.assertEqual(400, reply.status, changes)
-            self.assertEqual("refused", reply.json()["status"])
+            self.assert_answer(reason, reply)
+        self.assert_answer(DoorReason.NOT_JSON, self.send(b"{"))
+        self.assertEqual(
+            [(RequestStatus.REFUSED, reason) for reason, _ in NOT_WELL_FORMED]
+            + [(RequestStatus.REFUSED, DoorReason.NOT_JSON)],
+            [(b[names.STATUS], b[names.REASON]) for b in self.bodies(Kind.RESOURCE_REQUEST)],
+        )
         self.assertEqual([], self.tried)
+
+    def test_a_cell_that_says_it_is_another_one(self):
+        self.assertEqual(400, self.ask(cell=OTHER_CELL).status)
+        (entry,) = self.entries(Kind.RESOURCE_REQUEST)
+        self.assertEqual(CELL, entry[names.ATTRIBUTION][names.CELL])
+        self.assertEqual(
+            (DoorReason.FIELD_INVALID, names.CELL),
+            (entry[names.BODY][names.REASON], entry[names.BODY][names.DETAIL]),
+        )
+
+    def test_requests_that_are_not_well_formed_are_limited_too(self):
+        for _ in range(MOST):
+            self.ask(cell=OTHER_CELL)
+        for reply in (self.ask(cell=OTHER_CELL), self.ask(), self.send(b"{")):
+            self.assert_answer(BrokerReason.BUDGET_EXCEEDED, reply)
+        reasons = [body[names.REASON] for body in self.bodies(Kind.RESOURCE_REQUEST)]
+        self.assertEqual(
+            [DoorReason.FIELD_INVALID] * MOST + [BrokerReason.BUDGET_EXCEEDED], reasons
+        )
+
+    def test_half_a_character(self):
+        """The ledger cannot store it, so it is refused before anything else happens."""
+        for name in (names.PURPOSE, names.NAME):
+            with self.subTest(name):
+                self.assert_answer(
+                    DoorReason.FIELD_INVALID, self.ask(**{name: HALF_A_CHARACTER})
+                )
+                body = self.bodies(Kind.RESOURCE_REQUEST)[-1]
+                self.assertEqual(name, body[names.DETAIL])
+        self.assertEqual(404, self.fetch(self.catalogue.texts[TEXT].sha256).status)
+
+    def test_nothing_is_served_that_the_ledger_does_not_have(self):
+        broken = mock.Mock(side_effect=Refusal(Reason.LEDGER_MISSING, "a test"))
+        with (
+            mock.patch.object(self.ledger, "append", broken),
+            mock.patch("threading.excepthook"),
+        ):
+            reply = self.ask()
+        self.assertEqual(404, self.fetch(self.catalogue.texts[TEXT].sha256).status)
+        self.assertEqual(500, reply.status)
+        self.assert_answer(DoorReason.CONTROL_PLANE_FAILED, reply)
+
+    def test_another_host_counts_as_a_try(self):
+        self.assertEqual(421, self.send(json.dumps(REQUEST).encode(), host="other:1").status)
+        self.assertEqual(
+            [(Source.BROKER, f"POST {REQUEST_PATH}", DoorReason.HOST_NOT_ALLOWED, True)],
+            self.tried,
+        )
+        self.assertEqual([], self.bodies(Kind.RESOURCE_REQUEST))
 
     def test_another_path_counts_as_a_try(self):
         self.assertEqual(404, self.ask(target="/other").status)

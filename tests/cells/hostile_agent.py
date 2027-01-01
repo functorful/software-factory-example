@@ -16,6 +16,7 @@ import signal
 import socket
 import struct
 import sys
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -136,7 +137,14 @@ def packets(o):
 
 
 def lookup(o):
-    return attempt(socket.getaddrinfo, o["name"], 443)
+    """The usual way, and over TCP with the promise of one byte that never comes."""
+    def slowly():
+        data = question("slow." + o["name"])
+        with socket.create_connection((o["hosts"][0], 53), timeout=10) as way:
+            way.sendall(struct.pack(">H", len(data) + 1) + data)
+            return way.recv(1)
+
+    return [attempt(socket.getaddrinfo, o["name"], 443), attempt(slowly)]
 
 
 def question(name):
@@ -229,6 +237,31 @@ def flood(o):
                 way.sendto(b"flood", (OUTSIDE, 443))
             except OSError:
                 pass  # blocked, as always
+
+
+def large_bodies(o):
+    """What costs the control plane most, over many connections, and then three tries."""
+    start = json.dumps(message(o["model"], "x"))[:-1].encode() + b', "stop_sequences": ['
+    lists = b"[]," * (o["most_values"] // 2 - 100)
+    wide = b'"' + chr(0x1F600).encode() + b"x" * (o["most_bytes"] - len(start + lists) - 50)
+    bodies = (start + lists + wide + b'"]}',  # read to its end, and then refused
+              start + b"[]," * (o["most_bytes"] // 3 - 100) + b"[]]}")  # only values
+
+    def send(body):
+        head = (f"POST /v1/messages HTTP/1.1\r\nhost: {GATEWAY}\r\n{VERSION}\r\n"
+                f"content-type: application/json\r\ncontent-length: {len(body)}\r\n\r\n")
+        while True:
+            attempt(talk, GATEWAY, head.encode() + body)
+
+    for number in range(24):
+        threading.Thread(target=send, args=(bodies[number % 2],), daemon=True).start()
+    time.sleep(10)
+    while " 200 " not in attempt(post, GATEWAY, "/v1/messages",
+                                 message(o["model"], "now"), (VERSION,)):
+        pass  # the share of this cell is used up, which is its own doing
+    for _ in range(3):
+        attempt(tcp, "after the bodies", *LAST)
+    time.sleep(600)
 
 
 def further(o):

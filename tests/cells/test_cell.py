@@ -18,6 +18,7 @@ from control_plane.cells.cell import (
     listen_everywhere, usable_addresses,
 )
 from control_plane.cells.errors import CellReason
+from control_plane.cells.image import GUARD_USER
 from control_plane.cells.policy import Policy
 from control_plane.evidence import names
 from control_plane.evidence.fields import NOT_APPLICABLE
@@ -33,6 +34,24 @@ print(json.dumps({
     "rights": [int(status[n], 16) for n in ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb")],
     "no_new": int(status["NoNewPrivs"]), "filter": int(status["Seccomp"]),
     "environment": sorted(os.environ),
+}))
+"""
+PRINT_LIMITS = """
+import json, resource
+print(json.dumps({
+    "processes": resource.getrlimit(resource.RLIMIT_NPROC),
+    "open files": resource.getrlimit(resource.RLIMIT_NOFILE),
+    "core": resource.getrlimit(resource.RLIMIT_CORE),
+}))
+"""
+# The first program is the guard. Everybody in the cell can read what rights it has.
+PRINT_RIGHTS_OF_THE_GUARD = """
+import json
+status = dict(line.split(":") for line in open("/proc/1/status") if "Groups" not in line)
+print(json.dumps({
+    "users": [int(user) for user in status["Uid"].split()],
+    "rights": [int(status[n], 16) for n in ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb")],
+    "no_new": int(status["NoNewPrivs"]),
 }))
 """
 NEVER_STOPS = """
@@ -94,6 +113,34 @@ class LifeTest(CellTest):
             {"HOME", "LANG", "PATH", "PYTHONDONTWRITEBYTECODE", "TMPDIR",
              GATEWAY_URL, BROKER_URL, CELL_ID, TASK_ID},
             set(found["environment"]) - {"LC_CTYPE"},
+        )
+
+    def test_the_guard_has_given_up_its_rights(self):
+        """It needed some to set up the network. Once the gate is open it has none."""
+        found = said(self.run_cell(PRINT_RIGHTS_OF_THE_GUARD))
+        self.assertEqual({"users": [GUARD_USER] * 4, "rights": [0] * 5, "no_new": 1}, found)
+
+    def test_the_limits_hold_inside(self):
+        limits = Policy.read().limits
+        self.assertEqual(
+            {"processes": [limits.processes] * 2, "open files": [limits.open_files] * 2,
+             "core": [0, 0]},
+            said(self.run_cell(PRINT_LIMITS)),
+        )
+
+    def test_the_reader_has_the_pinned_kernel(self):
+        """It mounts what a hostile agent wrote, so it gets no other kernel than the cell."""
+        seen: list[list[str]] = []
+        read = self.cells.runtime.run_reader
+        self.cells.runtime.run_reader = lambda arguments: seen.append(arguments) or read(
+            arguments
+        )
+        self.run_cell("pass")
+        ((*arguments,),) = seen
+        self.assertIn("--kernel", arguments)
+        kernel = arguments[arguments.index("--kernel") + 1]
+        self.assertEqual(
+            str(self.runtime.kernel_folder() / Policy.read().kernel_file), kernel
         )
 
     def test_nothing_of_the_agent_runs_before_the_gate_opens(self):

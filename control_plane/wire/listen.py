@@ -6,9 +6,11 @@ from collections.abc import Callable, Mapping
 from typing import Any, NamedTuple
 
 from control_plane.evidence.ledger import Source
+from control_plane.wire.errors import DoorReason
 
 _IP_BOUND_IF = 25  # macOS
-_MOST_AT_ONCE = 32
+MOST_AT_ONCE = 32
+CONNECTION = "a connection"
 
 
 class Visitor(NamedTuple):
@@ -30,7 +32,10 @@ def tie_to_bridge(door: socket.socket, bridge: str) -> None:
 
 
 class Listener:
-    """Hands each connection to a thread of its own, if it comes from the one sender."""
+    """Hands each connection to a thread of its own, if it comes from the one sender.
+
+    `turned_away` hears of every other one: what it was, and why it was closed.
+    """
 
     def __init__(
         self,
@@ -39,10 +44,12 @@ class Listener:
         bridge: str,
         sender: str,
         serve: Callable[[socket.socket], None],
+        turned_away: Callable[[str, DoorReason], None],
     ) -> None:
         self._sender = sender
         self._serve = serve
-        self._free = threading.BoundedSemaphore(_MOST_AT_ONCE)
+        self._turned_away = turned_away
+        self._free = threading.BoundedSemaphore(MOST_AT_ONCE)
         self._inside: set[socket.socket] = set()
         self._closed = False
         self._lock = threading.Lock()
@@ -51,7 +58,7 @@ class Listener:
             self._door.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             tie_to_bridge(self._door, bridge)
             self._door.bind((address, port))
-            self._door.listen(_MOST_AT_ONCE)
+            self._door.listen(MOST_AT_ONCE)
         except OSError:
             self._door.close()
             raise
@@ -79,8 +86,14 @@ class Listener:
                 connection, (address, _) = self._door.accept()
             except OSError:
                 return  # closed
-            if address != self._sender or not self._free.acquire(blocking=False):
+            if address != self._sender:
                 connection.close()
+                target = f"{CONNECTION} from {address}"
+                self._turned_away(target, DoorReason.SENDER_NOT_ALLOWED)
+                continue
+            if not self._free.acquire(blocking=False):
+                connection.close()
+                self._turned_away(CONNECTION, DoorReason.TOO_MUCH_AT_ONCE)
                 continue
             threading.Thread(target=self._run, args=(connection,), daemon=True).start()
 

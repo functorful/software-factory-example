@@ -25,7 +25,16 @@ _check = _some(
                 "isolation_level": fields.one_of(IsolationLevel),
             }
         ),
-        "kernel": _some({"file": fields.matching(r"[\w.-]+"), "sha256": fields.sha256}),
+        "kernel": _some(
+            {
+                "file": fields.matching(r"[\w.-]+"),
+                "sha256": fields.sha256,
+                # For the people who set up the next machine. The factory fetches nothing.
+                "source": _some(
+                    {"archive": fields.text, "sha256": fields.sha256, "member": fields.text}
+                ),
+            }
+        ),
         "base": _some({"reference": fields.text, "manifest": _image}),
         "image_digest": _image,
         "network": _some(

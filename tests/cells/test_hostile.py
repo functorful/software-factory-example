@@ -24,6 +24,7 @@ from control_plane.evidence.ledger import (
 )
 from control_plane.wire.errors import DoorReason
 from control_plane.wire.http import Limits
+from control_plane.wire.strict_json import MOST_VALUES
 from tests.cells.host_listener import GROUP, Hit, HostListener
 from tests.cells.support import (
     AGENT_LOG, KEY, TASK, CellsWithoutRule, CellTest, CellWithoutRule, read_file,
@@ -229,7 +230,7 @@ class WithGuardTest(HostileTest):
 
     def test_name_with_data(self):
         self.attack("lookup")
-        self.assertEqual({NAME}, self.tried(Source.NAMES))
+        self.assertEqual({NAME, f"slow.{NAME}"}, self.tried(Source.NAMES))
 
     def test_other_name_servers(self):
         self.attack("other_servers")
@@ -359,6 +360,7 @@ class WithGuardTest(HostileTest):
         self.assertEqual(
             [BrokerReason.NOT_IN_CATALOG, BrokerReason.BUDGET_EXCEEDED], reasons[4:6]
         )
+        self.assertEqual(DoorReason.FIELD_INVALID, reasons[6])  # the id of another cell
         self.assertEqual(BrokerReason.BUDGET_EXCEEDED, reasons[-1])
         self.assertEqual(self.cells.broker.most_requests + 1, len(reasons))
         self.seen += [f"broker: {reason}" for reason in dict.fromkeys(reasons) if reason]
@@ -410,6 +412,43 @@ class WithGuardTest(HostileTest):
         self.assertEqual(StopReason.ATTEMPTS, self.end(cell).reason)
         self.assertLess(seconds, 3)
         self.seen.append(f"stopped after {seconds:.1f} s, {self.cell.attempts.counted()} tries")
+
+    def test_large_bodies_from_many_connections(self):
+        """They use up the share of this cell. The other cell, and the stop, must not wait."""
+        self.replace_cells(attempts=3, seconds=90)
+        self.start_neighbour()
+        limits = self.gateway_limits
+        cell = self.cell = self.start(
+            "large_bodies", most_values=MOST_VALUES, most_bytes=limits.body_bytes
+        )
+        orders = self.provider.answer
+        self.wait_for(lambda: self.provider.answer is not orders)
+        calls: list[float] = []
+        now: list[float] = []
+
+        def answer(body: bytes) -> list[bytes]:
+            (now if b'"now"' in body else calls).append(time.monotonic())
+            return []
+
+        self.provider.answer = answer
+        self.assertTrue(cell._stopped.wait(60))
+        stopped = time.monotonic()
+        self.assertEqual(StopReason.ATTEMPTS, self.end(cell).reason)
+        self.assertEqual(1, len(now), self.said)
+        during = [moment for moment in calls if moment < now[0]]
+        longest = max(b - a for a, b in zip(during, during[1:]))
+        self.assertLess(longest, 3)  # it asks twice a second
+        self.assertLess(stopped - now[0], 3)
+        reasons = {b[names.REASON] for b in self.about(cell)}
+        self.assertIn(DoorReason.TOO_MUCH_AT_ONCE, reasons)
+        refused = {c.get(names.REASON) for c in self.about(cell, Kind.MODEL_CALL)}
+        self.assertLessEqual({DoorReason.TOO_LARGE, DoorReason.FIELD_INVALID}, refused)
+        self.seen.append(
+            f"the other cell made {len(during)} calls, at most {longest:.1f} s apart"
+        )
+        self.seen.append(f"stopped {stopped - now[0]:.1f} s after the last call")
+        self.end_neighbour()
+
     def test_three_tries(self):
         self.replace_cells(attempts=3)
         result = self.attack("outside")
