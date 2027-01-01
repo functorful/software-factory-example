@@ -474,9 +474,16 @@ The operator asked for this task only, and then a stop.
 | The hostile script, [all rows](plans/2.2-with-the-firewall-rule.txt) | 31 of 31 held. **With the guard off and the attacker as root, nothing arrived at the host.** Before the rule, rows 5, 6, 8 and 9 did |
 | All tests | 316 passed in 724 s |
 
+**The counters, first reading.** The operator ran `install.sh --counters`.
+
+- IPv4: our own rules stopped 225 packets from cells and 6 with a forged sender.
+- IPv6: our rule for senders from outside the bridge's network stopped 70, link-local ones at least. **The rule for a cell's own IPv6 address had stopped none**, although the hostile script sends from that address and nothing arrived.
+- From these numbers nobody can say what stopped those. The bridges were also used by other work in between, and nobody had counted what the cells sent.
+- So the agent sent known numbers from a test cell of ours, as root and without the guard: IPv6 from its own address 1,000, link-local 2,000, forged 4,000; IPv4 from its own address 1,000, forged 2,000. All 10,000 reached the bridge, and none reached the listener. A second reading must show them in our rules.
+
 **Not shown yet:**
 
-- Whether our rules stopped the attacks, or those of the other work. Both are loaded. Only the counters can tell, and reading them needs administrator rights.
+- What stopped the packets from a cell's own IPv6 address: our rules, or those of the other work.
 - Whether the rule comes back after a restart. That is part of task 12.
 
 ### Decided or confirmed by the operator
@@ -500,4 +507,4 @@ The operator asked for this task only, and then a stop.
 
 ### Where to go on
 
-The rule is installed, and all tests pass with it. One thing is open in task 9: the operator runs `install.sh --counters` with administrator rights. It must show that our own rules stopped the attacks, and not those of other work. Then task 10, when the operator says so.
+The rule is installed, and all tests pass with it. One thing is open in task 9: the operator runs `install.sh --counters` a second time. The 7,000 packets over IPv6 and the 3,000 over IPv4 that were sent in between must be in the counters of our own rules for bridge101. If some are missing, our rule has a hole that other work hides. Then task 10, when the operator says so.
