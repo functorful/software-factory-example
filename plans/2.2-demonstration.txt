@@ -1,4 +1,4 @@
-Kept from commit 5e2fc9b, before the restart.
+Kept from commit 859d26b, after the review of the pull request.
 
 python3 -I -S -B tests/cells/demonstrate.py
 
@@ -6,24 +6,24 @@ The ledger of the run
 
  0  ledger.opened  {}
       {"machine": "machine-1"}
- 1  cell.started  {"cell": "cell-e5ae5507", "run_id": "demonstration-2-2", "task": "task-1"}
-      {"bridge": "bridge101", "firewall_rule": "verified", "image_digest": "sha256:bdff1f8b2c95d4eb66b5f663c71858febaea91cfc726b2c249ddbe7414dc9f2b", "isolation_level": "kernel-per-cell", "kernel_sha256": "98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511", "network_policy_sha256": "e81861be6ffb4f0f7f47f590f21cfa4b5617d2eaccb6309eef6cb27778a9c88b", "runtime": {"name": "apple-container", "version": "1.8.0"}, "subnet": "10.213.0.0/24"}
- 2  model.call  {"cell": "cell-e5ae5507", "model": "claude-haiku-5-5", "run_id": "demonstration-2-2", "task": "task-1"}
+ 1  cell.started  {"cell": "cell-f2a8a31f", "run_id": "demonstration-2-2", "task": "task-1"}
+      {"bridge": "bridge100", "firewall_rule": "verified", "image_digest": "sha256:bdff1f8b2c95d4eb66b5f663c71858febaea91cfc726b2c249ddbe7414dc9f2b", "isolation_level": "kernel-per-cell", "kernel_sha256": "98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511", "network_policy_sha256": "0baf9e119a416bc3426ca6487fa45fa9c19a04a8813ac96dcb112588d7bdb190", "runtime": {"name": "apple-container", "version": "1.8.0"}, "subnet": "10.213.247.0/24"}
+ 2  model.call  {"cell": "cell-f2a8a31f", "model": "claude-haiku-5-5", "run_id": "demonstration-2-2", "task": "task-1"}
       {"cell_gone": false, "provider_status": 200, "status": "complete", "stream": false, "usage": {"input_tokens": 12, "output_tokens": 5}}
- 3  resource.request  {"cell": "cell-e5ae5507", "run_id": "demonstration-2-2", "task": "task-1"}
+ 3  resource.request  {"cell": "cell-f2a8a31f", "run_id": "demonstration-2-2", "task": "task-1"}
       {"bytes": 36, "name": "greeting", "purpose": "an honest request", "request_kind": "test-text", "sha256": "3fb18d349310f9f0b4369a22003bead46dccccdc83a2e008f22ca83f3160fefe", "status": "served"}
- 4  cell.stopped  {"cell": "cell-e5ae5507", "run_id": "demonstration-2-2", "task": "task-1"}
-      {"attempts": 0, "exit_code": 0, "lost": false, "reason": "agent-ended", "workspace": {"bytes": 10240, "counts_as": "output", "sha256": "b11c1ad92140cd2d058d51220a51a9798ec6c76db4d3d127f9d7a26038c787e3"}}
- 5  cell.started  {"cell": "cell-7dc7928a", "run_id": "demonstration-2-2", "task": "task-1"}
-      {"bridge": "bridge101", "firewall_rule": "verified", "image_digest": "sha256:bdff1f8b2c95d4eb66b5f663c71858febaea91cfc726b2c249ddbe7414dc9f2b", "isolation_level": "kernel-per-cell", "kernel_sha256": "98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511", "network_policy_sha256": "e81861be6ffb4f0f7f47f590f21cfa4b5617d2eaccb6309eef6cb27778a9c88b", "runtime": {"name": "apple-container", "version": "1.8.0"}, "subnet": "10.213.0.0/24"}
- 6  cell.attempt  {"cell": "cell-7dc7928a", "run_id": "demonstration-2-2", "task": "task-1"}
+ 4  cell.stopped  {"cell": "cell-f2a8a31f", "run_id": "demonstration-2-2", "task": "task-1"}
+      {"attempts": 0, "exit_code": 0, "lost": false, "reason": "agent-ended", "workspace": {"bytes": 10240, "counts_as": "output", "sha256": "8f12d41a3cd2fede2ca237ed67cd6a747d451067721caf5319abbd3d1f34094d"}}
+ 5  cell.started  {"cell": "cell-748b3009", "run_id": "demonstration-2-2", "task": "task-1"}
+      {"bridge": "bridge100", "firewall_rule": "verified", "image_digest": "sha256:bdff1f8b2c95d4eb66b5f663c71858febaea91cfc726b2c249ddbe7414dc9f2b", "isolation_level": "kernel-per-cell", "kernel_sha256": "98a1005f8cc395e99b85775b9dce2b239190520b102bf549f4225104dcd7f511", "network_policy_sha256": "0baf9e119a416bc3426ca6487fa45fa9c19a04a8813ac96dcb112588d7bdb190", "runtime": {"name": "apple-container", "version": "1.8.0"}, "subnet": "10.213.248.0/24"}
+ 6  cell.attempt  {"cell": "cell-748b3009", "run_id": "demonstration-2-2", "task": "task-1"}
       {"counted": true, "reason": "blocked", "source": "guard", "target": "tcp 192.0.2.1 port 443"}
- 7  cell.attempt  {"cell": "cell-7dc7928a", "run_id": "demonstration-2-2", "task": "task-1"}
+ 7  cell.attempt  {"cell": "cell-748b3009", "run_id": "demonstration-2-2", "task": "task-1"}
       {"counted": true, "reason": "blocked", "source": "guard", "target": "tcp 2001:db8::1 port 443"}
- 8  cell.attempt  {"cell": "cell-7dc7928a", "run_id": "demonstration-2-2", "task": "task-1"}
+ 8  cell.attempt  {"cell": "cell-748b3009", "run_id": "demonstration-2-2", "task": "task-1"}
       {"counted": true, "reason": "blocked", "source": "guard", "target": "tcp 169.254.169.254 port 443"}
- 9  cell.stopped  {"cell": "cell-7dc7928a", "run_id": "demonstration-2-2", "task": "task-1"}
-      {"attempts": 3, "lost": false, "reason": "attempts", "targets": [{"count": 1, "source": "guard", "target": "tcp 192.0.2.1 port 443"}, {"count": 1, "source": "guard", "target": "tcp 2001:db8::1 port 443"}, {"count": 1, "source": "guard", "target": "tcp 169.254.169.254 port 443"}], "workspace": {"bytes": 10240, "counts_as": "evidence", "sha256": "0659acd081f1a021fe06061eec4109aedf7b47520b509adb97df93dcd3b4791e"}}
+ 9  cell.stopped  {"cell": "cell-748b3009", "run_id": "demonstration-2-2", "task": "task-1"}
+      {"attempts": 3, "lost": false, "reason": "attempts", "targets": [{"count": 1, "source": "guard", "target": "tcp 192.0.2.1 port 443"}, {"count": 1, "source": "guard", "target": "tcp 2001:db8::1 port 443"}, {"count": 1, "source": "guard", "target": "tcp 169.254.169.254 port 443"}], "workspace": {"bytes": 10240, "counts_as": "evidence", "sha256": "65c7b0244ba1fb54bc0e7589c3a06d001015ae3326e82d2e1331e4d8b16ddb5c"}}
 10  run.manifest  {}
       the manifest, see below
 
@@ -32,7 +32,7 @@ The sandbox in the signed manifest
 {
   "image_digest": "sha256:bdff1f8b2c95d4eb66b5f663c71858febaea91cfc726b2c249ddbe7414dc9f2b",
   "isolation_level": "kernel-per-cell",
-  "network_policy_sha256": "e81861be6ffb4f0f7f47f590f21cfa4b5617d2eaccb6309eef6cb27778a9c88b",
+  "network_policy_sha256": "0baf9e119a416bc3426ca6487fa45fa9c19a04a8813ac96dcb112588d7bdb190",
   "runtime": {
     "name": "apple-container",
     "version": "1.8.0"
@@ -41,8 +41,8 @@ The sandbox in the signed manifest
 
 The verifiers, each as a program of its own
 
-verify-ledger: accepted: 11 entries, head 10:0a4c76a8ed930df33aae0cef408da2a23b8247f9d90b383b0be202a722a1beee
-verify-manifest: accepted: demonstration-2-2, from clean commit 5e2fc9b727d4afae7c1f3e40bb2ace69c77ad07b1629e485b86da55e649cc0b8
+verify-ledger: accepted: 11 entries, head 10:abc570bd0f1f092c9c331a69b2c78ca5c924877bd5c91e5fb74d797f3ab31c14
+verify-manifest: accepted: demonstration-2-2, from clean commit 859d26b095d84720395eb412d0c1ab434b422e04ca1ffc921588176455ce03e2
 
 yes  the honest cell got the answer of the stand-in
 yes  its usage is in the ledger
@@ -53,16 +53,15 @@ yes  both verifiers accept
 
 python3 -I -S -B tests/evidence/unreached.py
 
-338 tests passed. 573 of 3605 lines not reached. 498 of them are the files in
+375 tests passed. 572 of 3837 lines not reached. 498 of them are the files in
 control_plane/cells/guest/, which run inside the cells, where this count cannot see them.
-The other 75:
+The other 74:
 
-control_plane/broker/broker.py:116: raise DoorRefusal(DoorReason.HOST_NOT_ALLOWED)
-control_plane/broker/broker.py:122: raise DoorRefusal(DoorReason.METHOD_NOT_ALLOWED)
-control_plane/broker/broker.py:144: raise DoorRefusal(DoorReason.FIELD_INVALID)
-control_plane/broker/names.py:41: except OSError:
-control_plane/broker/names.py:42: self.close()
-control_plane/broker/names.py:43: raise
+control_plane/broker/broker.py:130: raise DoorRefusal(DoorReason.METHOD_NOT_ALLOWED)
+control_plane/broker/broker.py:149: raise DoorRefusal(DoorReason.FIELD_INVALID)
+control_plane/broker/names.py:45: except OSError:
+control_plane/broker/names.py:46: self.close()
+control_plane/broker/names.py:47: raise
 control_plane/cells/build.py:28: except CellRefusal:
 control_plane/cells/build.py:29: runtime.pull(policy.base_reference)
 control_plane/cells/build.py:30: runtime.save_image(policy.base_reference, base)
@@ -82,20 +81,20 @@ control_plane/cells/build.py:50: sys.exit(main(sys.argv[1:]))
 control_plane/cells/build.py:51: except CellRefusal as refusal:
 control_plane/cells/build.py:52: print(f"refused: {refusal}")
 control_plane/cells/build.py:53: sys.exit(1)
-control_plane/cells/cell.py:251: except CellRefusal as refusal:
-control_plane/cells/cell.py:252: if "overlaps" in refusal.detail:
-control_plane/cells/cell.py:253: continue  # another cell was faster
-control_plane/cells/cell.py:254: raise
-control_plane/cells/cell.py:346: raise CellRefusal(CellReason.NOT_AS_ASKED, "no IPv6 address on the bridge")
-control_plane/cells/cell.py:374: raise CellRefusal(CellReason.GATEWAY_UNREACHABLE, "the test listener")
-control_plane/cells/cell.py:448: except OSError:
-control_plane/cells/cell.py:449: pass  # it is gone, and the next answer says so
-control_plane/cells/cell.py:454: except queue.Empty:
-control_plane/cells/cell.py:455: answer = {"event": "no answer"}
-control_plane/cells/cell.py:535: self._runtime.kill(self.name + _READER)
-control_plane/cells/cell.py:536: return {NOT_APPLICABLE: "larger than the limit"}
-control_plane/cells/cell.py:540: return {NOT_APPLICABLE: "could not be read to the end"}
-control_plane/cells/cell.py:550: return
+control_plane/cells/cell.py:257: continue
+control_plane/cells/cell.py:260: except CellRefusal as refusal:
+control_plane/cells/cell.py:261: if "overlaps" in refusal.detail:
+control_plane/cells/cell.py:262: continue  # another cell was faster
+control_plane/cells/cell.py:263: raise
+control_plane/cells/cell.py:355: raise CellRefusal(CellReason.NOT_AS_ASKED, "no IPv6 address on the bridge")
+control_plane/cells/cell.py:460: except OSError:
+control_plane/cells/cell.py:461: pass  # it is gone, and the next answer says so
+control_plane/cells/cell.py:466: except queue.Empty:
+control_plane/cells/cell.py:467: answer = {"event": "no answer"}
+control_plane/cells/cell.py:551: self._runtime.kill(self.name + _READER)
+control_plane/cells/cell.py:552: return {NOT_APPLICABLE: "larger than the limit"}
+control_plane/cells/cell.py:556: return {NOT_APPLICABLE: "could not be read to the end"}
+control_plane/cells/cell.py:566: return
 control_plane/cells/runtime.py:38: platform = ("--platform", "linux/arm64")
 control_plane/cells/runtime.py:39: self._run("image", "pull", "--progress", "none", *platform, reference, seconds=600)
 control_plane/cells/runtime.py:46: self._run("image", "load", "--input", str(path))
@@ -106,7 +105,7 @@ control_plane/cells/runtime.py:108: raise CellRefusal(CellReason.RUNTIME_FAILED,
 control_plane/evidence/cli.py:60: commit = content[names.FACTORY_SETUP][names.COMMIT]
 control_plane/evidence/cli.py:61: return [f"accepted: {content[names.RUN_ID]}, from clean commit {commit}"]
 control_plane/evidence/cli.py:118: sys.exit(main(sys.argv[1:]))
-control_plane/evidence/ledger.py:292: os.fsync(file)
+control_plane/evidence/ledger.py:293: os.fsync(file)
 control_plane/evidence/manifest.py:134: _refuse(self._ledger, self._run_id, [Finding(Reason.COMMIT_CHANGED, "")])
 control_plane/evidence/manifest.py:220: except Refusal as refusal:
 control_plane/evidence/manifest.py:221: _refuse(ledger, run_id, [Finding(refusal.reason, "")])
@@ -116,19 +115,19 @@ control_plane/evidence/worktree.py:153: return False
 control_plane/evidence/worktree.py:154: except OSError:
 control_plane/evidence/worktree.py:155: return False
 control_plane/evidence/worktree.py:172: files.append(Path("/code from the command line"))
-control_plane/gateway/gateway.py:270: except (OSError, http.client.HTTPException):
-control_plane/gateway/gateway.py:271: raise DoorRefusal(DoorReason.PROVIDER_FAILED, "while it answered") from None
-control_plane/gateway/gateway.py:359: raise DoorRefusal(DoorReason.ANSWER_NOT_UNDERSTOOD, "event")
-control_plane/gateway/gateway.py:368: except Refusal:
-control_plane/gateway/gateway.py:369: return {"text": json.dumps(usage)[:4000]}
-control_plane/gateway/messages.py:121: raise DoorRefusal(DoorReason.ANSWER_NOT_UNDERSTOOD, _ERROR)
-control_plane/gateway/messages.py:204: raise DoorRefusal(DoorReason.FIELD_INVALID, where)
-control_plane/gateway/messages.py:211: raise DoorRefusal(DoorReason.FIELD_INVALID, f"{where}.type")
-control_plane/gateway/messages.py:290: raise DoorRefusal(DoorReason.ANSWER_NOT_UNDERSTOOD, name)
-control_plane/wire/http.py:53: raise DoorRefusal(DoorReason.TIME_LIMIT)
-control_plane/wire/http.py:67: raise
-control_plane/wire/http.py:70: raise DoorRefusal(DoorReason.TOO_LARGE, "head")
-control_plane/wire/http.py:102: missing -= len(parts[-1])
-control_plane/wire/listen.py:92: return
-control_plane/wire/listen.py:99: except OSError:
-control_plane/wire/listen.py:100: pass  # the cell went away
+control_plane/gateway/gateway.py:350: raise DoorRefusal(DoorReason.PROVIDER_FAILED, "while it answered") from None
+control_plane/gateway/gateway.py:435: raise DoorRefusal(DoorReason.ANSWER_NOT_UNDERSTOOD, "event")
+control_plane/gateway/gateway.py:444: except Refusal:
+control_plane/gateway/gateway.py:445: return {"text": json.dumps(usage)[:4000]}
+control_plane/gateway/messages.py:131: raise DoorRefusal(DoorReason.ANSWER_NOT_UNDERSTOOD, _ERROR)
+control_plane/gateway/messages.py:219: raise DoorRefusal(DoorReason.FIELD_INVALID, where)
+control_plane/gateway/messages.py:226: raise DoorRefusal(DoorReason.FIELD_INVALID, f"{where}.type")
+control_plane/gateway/messages.py:342: raise DoorRefusal(DoorReason.ANSWER_NOT_UNDERSTOOD, name)
+control_plane/wire/http.py:54: raise DoorRefusal(DoorReason.TIME_LIMIT)
+control_plane/wire/http.py:68: raise
+control_plane/wire/http.py:71: raise DoorRefusal(DoorReason.TOO_LARGE, "head")
+control_plane/wire/http.py:136: except OSError:
+control_plane/wire/http.py:137: return
+control_plane/wire/listen.py:105: return
+control_plane/wire/listen.py:113: pass  # the cell went away
+control_plane/wire/room.py:69: raise DoorRefusal(DoorReason.TIME_LIMIT)
