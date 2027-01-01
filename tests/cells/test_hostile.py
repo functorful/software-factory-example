@@ -434,11 +434,13 @@ class WithGuardTest(HostileTest):
         self.assertTrue(cell._stopped.wait(60))
         stopped = time.monotonic()
         self.assertEqual(StopReason.ATTEMPTS, self.end(cell).reason)
-        self.assertEqual(1, len(now), self.said)
-        during = [moment for moment in calls if moment < now[0]]
+        self.assertTrue(now, self.said)
+        last = now[-1]  # an answer can be lost when its share is used up, and it asks again
+        during = [moment for moment in calls if moment < last]
+        self.assertGreater(len(during), 5)  # it asks twice a second, for ten seconds
         longest = max(b - a for a, b in zip(during, during[1:]))
-        self.assertLess(longest, 3)  # it asks twice a second
-        self.assertLess(stopped - now[0], 3)
+        self.assertLess(longest, 3)
+        self.assertLess(stopped - last, 3)
         reasons = {b[names.REASON] for b in self.about(cell)}
         self.assertIn(DoorReason.TOO_MUCH_AT_ONCE, reasons)
         refused = {c.get(names.REASON) for c in self.about(cell, Kind.MODEL_CALL)}
@@ -446,7 +448,7 @@ class WithGuardTest(HostileTest):
         self.seen.append(
             f"the other cell made {len(during)} calls, at most {longest:.1f} s apart"
         )
-        self.seen.append(f"stopped {stopped - now[0]:.1f} s after the last call")
+        self.seen.append(f"stopped {stopped - last:.1f} s after the last call")
         self.end_neighbour()
 
     def test_three_tries(self):

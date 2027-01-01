@@ -7,6 +7,7 @@ so whatever goes wrong until then is a CellRefusal and no failed attempt.
 import fcntl
 import hashlib
 import ipaddress
+import itertools
 import os
 import queue
 import secrets
@@ -58,6 +59,7 @@ _READER = "-reader"
 _ANSWER_SECONDS = 30
 _ADDRESS_SECONDS = 5
 _CONTROL_SECONDS = 2
+_MOST_PORTS = 5
 _NOT_USABLE_YET = "tentative"  # the system still asks whether somebody else has it
 _MIB = 1024 * 1024
 _NO_CODE = -1
@@ -101,6 +103,10 @@ class Cells:
         self.prefix = f"fsf-{hashlib.sha256(str(state.resolve()).encode()).hexdigest()[:8]}-"
         self._lock = os.open(state / "lock", os.O_RDWR | os.O_CREAT, 0o600)
         self._places = threading.BoundedSemaphore(policy.limits.cells)
+        # Goes round all subnets, and begins anywhere. This machine keeps the connections
+        # of a cell that is gone for up to a minute. A new cell with the same address
+        # would meet them, and could not reach its gateway.
+        self.turns = itertools.count(secrets.randbelow(max(1, len(policy.subnets))))
         self._alive: set[Cell] = set()
         try:
             fcntl.flock(self._lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -239,11 +245,13 @@ class Cell:
         return f"{NAME}:{self._policy.image_digest[7:19]}"
 
     def _make_network(self) -> str:
-        """The first subnet that nobody uses, also no other account on this machine."""
+        """The next subnet that nobody uses, also no other account on this machine."""
         taken = {address.rsplit(".", 1)[0] for _, address in _addresses("inet")}
         for network in self._runtime.networks().values():
             taken.add(network["status"]["ipv4Subnet"].rsplit(".", 1)[0])
-        for subnet, subnet_v6 in self._policy.subnets:
+        subnets = self._policy.subnets
+        for _ in subnets:
+            subnet, subnet_v6 = subnets[next(self._cells.turns) % len(subnets)]
             start = subnet.rsplit(".", 1)[0]
             if start in taken:
                 continue
@@ -375,9 +383,7 @@ class Cell:
         A listener on every address of the host stands for all its services. The
         gateway must answer, or a dead network would look like a good rule.
         """
-        with listen_everywhere() as target:
-            if not hears_itself(target):
-                raise CellRefusal(CellReason.GATEWAY_UNREACHABLE, "the test listener")
+        with listen_and_hear() as target:
             port = target.getsockname()[1]
             self._order(f"probe {port} {' '.join(addresses)}")
             found = self._expect(events.PROBED)
@@ -608,6 +614,16 @@ def hears_itself(target: socket.socket) -> bool:
             return sender[1] == way.getsockname()[1]
     except OSError:
         return False
+
+
+def listen_and_hear() -> socket.socket:
+    """On a port that is ours on every address. The system may offer one that is not."""
+    for _ in range(_MOST_PORTS):
+        target = listen_everywhere()
+        if hears_itself(target):
+            return target
+        target.close()
+    raise CellRefusal(CellReason.GATEWAY_UNREACHABLE, "the test listener")
 
 
 def _addresses(family: str) -> list[tuple[str, str]]:

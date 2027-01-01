@@ -15,9 +15,9 @@ from unittest import mock
 from control_plane.cells import build, cell as cell_module
 from control_plane.cells.cell import (
     BROKER_URL, CELL_ID, GATEWAY_URL, GUARD_ORDER, TASK_ID, Cell, Cells, hears_itself,
-    listen_everywhere, usable_addresses,
+    listen_and_hear, listen_everywhere, usable_addresses,
 )
-from control_plane.cells.errors import CellReason
+from control_plane.cells.errors import CellReason, CellRefusal
 from control_plane.cells.image import GUARD_USER
 from control_plane.cells.policy import Policy
 from control_plane.evidence import names
@@ -72,6 +72,25 @@ SLEEP = "import time; time.sleep(600)"
 FOREIGN_SUBNET = "fd00:0:0:1::/64"
 OTHER_DIGEST = "sha256:" + "1" * 64
 UNKNOWN_ORDER = "no-such-order"
+# The same ports on the side of the cell, as a cell can choose them.
+USE_PORTS = """
+import os, socket, time
+host, port = os.environ["FACTORY_GATEWAY"].split("//")[1].split(":")
+found = []
+for own in range(40000, 40020):
+    door = socket.socket()
+    door.settimeout(0.5)
+    door.bind(("", own))
+    try:
+        door.connect((host, int(port)))
+        found.append(own)
+        door.sendall(b"no request\\r\\n\\r\\n")  # so the gateway ends it, and not the cell
+        door.recv(1000)
+        door.close()
+    except OSError:
+        pass
+print(len(found), flush=True)
+"""
 MANY_TRIES = """
 import socket, time
 for port in range(1, 10):
@@ -189,6 +208,25 @@ class LifeTest(CellTest):
         result = self.run_cell(program)
         self.assertLess(result.workspace.stat().st_size, 10 * 1024 * 1024)
 
+    def test_the_next_cell_does_not_meet_the_connections_of_the_last(self):
+        """This machine keeps them for up to a minute, and lets nobody use them again."""
+        first = self.cells.start(self.task(USE_PORTS + SLEEP))
+        first.open_gate()
+        time.sleep(3)
+        first.kill()
+        self.assertEqual(20, said(first.wait()))
+        self.assertEqual(20, said(self.run_cell(USE_PORTS)))
+
+    def test_each_control_plane_begins_with_another_address(self):
+        """It knows nothing of the cells of an earlier one."""
+        subnets = Policy.read().subnets
+        with mock.patch.object(cell_module.secrets, "randbelow", lambda most: most - 1):
+            self.replace_cells()
+        self.run_cell("pass")
+        self.run_cell("pass")
+        found = [started[names.SUBNET] for started in self.bodies(Kind.CELL_STARTED)]
+        self.assertEqual([subnets[-1][0], subnets[0][0]], found)
+
     def test_two_cells_at_once_and_no_third(self):
         cells = [self.cells.start(self.task("pass")) for _ in range(2)]
         self.assert_no_cell(CellReason.TOO_MANY_CELLS, self.cells.start, self.task("pass"))
@@ -299,6 +337,30 @@ class ListenerTest(unittest.TestCase):
         with listen_everywhere() as target:
             self.assertTrue(hears_itself(target))
 
+    def test_takes_another_port_when_somebody_has_this_one(self):
+        """It happened in a full run: the system offers a port that is free only elsewhere."""
+        with socket.create_server(("127.0.0.1", 0)) as somebody:
+            taken = somebody.getsockname()[1]
+            offered = [0, taken, taken]
+            with mock.patch.object(
+                cell_module, "listen_everywhere", lambda: listen_everywhere(offered.pop())
+            ):
+                with listen_and_hear() as target:
+                    self.assertNotEqual(taken, target.getsockname()[1])
+
+    def test_gives_up_when_somebody_has_every_port(self):
+        with socket.create_server(("127.0.0.1", 0)) as somebody:
+            taken = somebody.getsockname()[1]
+            with (
+                mock.patch.object(cell_module, "_CONTROL_SECONDS", 0.1),
+                mock.patch.object(
+                    cell_module, "listen_everywhere", lambda: listen_everywhere(taken)
+                ),
+                self.assertRaises(CellRefusal) as caught,
+            ):
+                listen_and_hear()
+        self.assertEqual(CellReason.GATEWAY_UNREACHABLE, caught.exception.reason)
+
 
 class AddressTest(unittest.TestCase):
     def test_an_address_that_is_not_usable_yet_is_left_out(self):
@@ -325,7 +387,11 @@ class ProbeTest(CellTest):
 
 class CleaningTest(CellTest):
     def test_closing_ends_a_cell_that_nobody_waits_for(self):
-        """Its doors too: the next cell gets the same address and ports."""
+        """Its doors too: a cell with the same address and ports can start."""
+        same = mock.patch.object(cell_module.secrets, "randbelow", lambda most: 0)
+        same.start()
+        self.addCleanup(same.stop)
+        self.replace_cells()
         first = self.cells.start(self.task(SLEEP))
         first.open_gate()
         self.cells.close()
