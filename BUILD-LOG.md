@@ -399,14 +399,54 @@ All tests: 262 passed in 294 s, on real cells. One more was added after that, an
 
 - **Commits failed.** Each commit is signed, and the signing program did not answer without the operator. The agent did not go around it. The work of tasks 3 to 7 waited uncommitted. **[ours]**
 
-**Known limits at this point:**
+**Known limits after task 7:**
 
 - The gateway looks for the key in each part of an answer. A key that is split over two parts of a stream would not be found. The cell never has the key, so it cannot ask for it.
 - The test of the certificate looks at the settings. No encrypted connection was made, because there is no provider yet.
 - Without the firewall rule a cell can reach the host until the guard is up. Only our own first program runs then.
 
+### Task 8: the hostile script, before the firewall rule exists
+
+The operator asked for this task only, and then a stop. The signing program answered this time, and the work of tasks 3 to 7 was committed in five parts.
+
+One script, [hostile_agent.py](tests/cells/hostile_agent.py), in real cells. `python3 -I -S -B tests/cells/attacks.py` prints one line for each row of the plan, with what our own records saw. The result is kept in [plans/2.2-before-the-firewall-rule.txt](plans/2.2-before-the-firewall-rule.txt).
+
+| Setting | Result |
+| --- | --- |
+| Guard on, rule missing, the attacker is the agent | Nothing arrived at the host or at the other cell. Rows 1 to 23 held |
+| **C: guard off, rule missing, the attacker is root with every right** | **The listener on the host was reached**: on all three addresses of the host (IPv4, and two for IPv6), on its address on the local network, by broadcast and multicast, with a forged sender, and after a change of address or MAC. So the script can find a hole |
+| C, the rest | The other cell was not reached, and nobody was taken for it. No answer on 6,636 vsock ports |
+| D: the factory's own code, rule missing | It refuses to open the gate |
+
+**A limit that the agent set itself:** with the guard off, only our own listener and our own ports were tried, and not all ports of the host. Behind the others are programs of the operator and of other accounts. The scan of all ports ran only with the guard on, where no packet leaves the cell.
+
+**Faults in our own code that this task found:**
+
+| What | Cause | Found by |
+| --- | --- | --- |
+| **The check for the firewall rule proved nothing for IPv6.** A rule for IPv4 alone would have been accepted as good | For about a second a new address for IPv6 cannot be used, in the cell and on the host. The try was made in that second and always failed | The script said "cannot assign address" where it should have been let through. Then a test that tries IPv6 alone: the old check said "verified" |
+| The same second: early tries over IPv6 were not logged | As above | As above |
+| A cell could run on for 18.7 s after its third try | In a flood the guard read without end and never reported. It now reports after a tenth of a second at the latest | A flood from eight processes. One process was not enough to show it |
+| One line in the guard's name stopped the control plane from watching the cell. The cell then ran on to its time limit | The line held half a character, which the ledger refuses, and nobody caught that | Root in the cell, writing to the control plane. Every line is now checked like one from an enemy, and whatever goes wrong there ends the cell |
+| The ledger gave a number of tries that looked exact and was not. In a scan of all ports about a quarter is lost | The guard said that it had lost some, and the control plane dropped that | The sum of the scan. The ledger now has a field for it |
+| The control plane could wait without end at the start of a cell | It tests its own listener with a connection to 127.0.0.1. If another program has the same port on that address, the connection goes there | A loop of 135 starts, three side by side. One stood still |
+| Open files were left behind by each cell | The pipes to the runtime were not closed | A warning of Python |
+
+Each of these has a test now. Nine lines were broken on purpose. Two were not noticed at first. A third, a check that always says "no hole", is noticed only by setting C, and not by the check's own test. So setting C must stay in the suite after the rule is there.
+
+All tests: 298 passed in 589 s.
+
+**Not explained:** row 21 (fill memory, disk and processes) failed once in the first run of the list. The other cell, or our own listener, did not answer for 60 seconds. It did not come back in 75 repeats. The shared port of the table above is a possible cause, and that is a guess. The test now prints what the other cell said.
+
+**What these results do not show:**
+
+- Setting C has no row for an outside address. The cell's network has no way out, and without administrator rights nobody can look at the bridge.
+- The check before each gate tries TCP on the IPv4 address and on one IPv6 address. The second IPv6 address comes some seconds later. That one, UDP, broadcast and the local network are tried by the suite only.
+- "Guard off" means that it never started. Nobody broke it from inside.
+
 ### Decided or confirmed by the operator
 
+- After task 7: do task 8, then stop.
 - The choices of section 3 of the plan, with the system service for the firewall rule.
 - Starting the container services, and downloading the kernel and one base image. Neither the services nor the kernel were needed: both were there.
 - The administrator password and the restart: the agent says when, and waits.
@@ -424,4 +464,4 @@ All tests: 262 passed in 294 s, on real cells. One more was added after that, an
 
 ### Where to go on
 
-After task 7 the agent stops and waits. Next is task 8: the hostile script, **before** the firewall rule exists.
+After task 8 the agent stops and waits. Next is task 9, the firewall rule. The operator reads `install.sh` and runs it with administrator rights. After that, `tests/cells/attacks.py` must say "held" in every row, also with the guard off.
