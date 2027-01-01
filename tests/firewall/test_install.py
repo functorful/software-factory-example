@@ -12,6 +12,7 @@ import subprocess
 import unittest
 from pathlib import Path
 from typing import NamedTuple
+from unittest import mock
 
 from control_plane.cells.policy import Policy
 from tests.evidence.repository_support import ROOT
@@ -64,7 +65,13 @@ RULE = re.compile(
 
 
 class Rule:
-    """The words of the rule that we use. Anything else is an error."""
+    """The words of the rule that we use. Anything else is an error.
+
+    The manual lets one expect that "(bridge:network)" holds the network for IPv6 too. The
+    counters of the real filter showed that it does not. `as_in_the_manual` is the other case.
+    """
+
+    as_in_the_manual = False
 
     def __init__(self, text: str) -> None:
         match = RULE.fullmatch(text)
@@ -93,7 +100,10 @@ class Rule:
         networks = NETWORKS.get(bridge, ())
         if words == f"({bridge})":
             return address in [host(network, 1) for network in networks]
-        ranges = networks if words == f"({bridge}:network)" else [words]
+        if words == f"({bridge}:network)":
+            ranges = networks if self.as_in_the_manual else networks[:1]
+        else:
+            ranges = [words]
         found = ipaddress.ip_address(address)
         return any(found in ipaddress.ip_network(one) for one in ranges)
 
@@ -157,19 +167,25 @@ class RuleTest(unittest.TestCase):
                 OURS, "fd86:1e79:af9f:9b99::9", gateway_v6),
             "IPv6, as nobody": Packet(OURS, "::", "ff02::1", "udp"),
         }.items():
-            with self.subTest(title):
-                self.assertEqual(BLOCK, self.verdict(packet))
+            for manual in (False, True):
+                with self.subTest(title, manual=manual):
+                    with mock.patch.object(Rule, "as_in_the_manual", manual):
+                        self.assertEqual(BLOCK, self.verdict(packet))
 
     def test_other_work_on_this_machine_is_left_alone(self):
         v4, v6 = NETWORKS[OTHERS]
         for packet in (
             Packet(OTHERS, host(v4, 2), host(v4, 1), "udp", 53),
             Packet(OTHERS, host(v4, 2), "192.0.2.1"),
-            Packet(OTHERS, host(v6, 2), "2001:db8::1"),
             Packet("en0", LOCAL_NETWORK, "192.168.7.8"),
             Packet("bridge0", LOCAL_NETWORK, "192.168.7.8"),
         ):
             self.assertEqual(UNTOUCHED, self.verdict(packet), packet)
+
+    def test_other_work_loses_ipv6(self):
+        """A price of the rule, and install.sh says so."""
+        packet = Packet(OTHERS, host(NETWORKS[OTHERS][1], 2), "2001:db8::1")
+        self.assertEqual(BLOCK, self.verdict(packet))
 
     def test_other_work_on_this_machine_does_not_reach_our_networks(self):
         v4, v6 = NETWORKS[OTHERS]
@@ -177,7 +193,9 @@ class RuleTest(unittest.TestCase):
             Packet(OTHERS, host(v4, 2), host(OUR_V4, 1), "tcp", POLICY.ports.gateway),
             Packet(OTHERS, host(v6, 2), host(OUR_V6, 1)),
         ):
-            self.assertEqual(BLOCK, self.verdict(packet), packet)
+            for manual in (False, True):
+                with mock.patch.object(Rule, "as_in_the_manual", manual):
+                    self.assertEqual(BLOCK, self.verdict(packet), packet)
 
     def test_finding_neighbours_over_ipv6_is_left_alone(self):
         for bridge in (OURS, OTHERS):

@@ -23,7 +23,7 @@
 # this Mac over bridge100 to bridge163. Other containers on those bridges keep working,
 # with these exceptions:
 #   - a machine that asks for its address with DHCP gets none
-#   - IPv6 works, but not from link-local addresses (fe80::), except to find neighbours
+#   - IPv6 does not work, except to find neighbours
 #   - nobody but a cell reaches the addresses of the factory's networks
 # A cell can forge its sender, so the rule cannot tell such packets from those of a cell.
 set -eu
@@ -48,6 +48,8 @@ NEIGHBOURS="factory-neighbours"
 
 # The first rule with "quick" that fits a packet decides. "(bridge100)" is the address that the bridge
 # has at that moment, and "(bridge100:network)" its network. Without one, nothing passes.
+# For IPv6 macOS gives no network there, as the counters showed. So the first rule for IPv6
+# stops all of it, for others too. The two after it count only if that ever changes.
 rules_for() {
     cat <<END
 

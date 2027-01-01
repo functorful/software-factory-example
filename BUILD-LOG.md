@@ -481,9 +481,20 @@ The operator asked for this task only, and then a stop.
 - From these numbers nobody can say what stopped those. The bridges were also used by other work in between, and nobody had counted what the cells sent.
 - So the agent sent known numbers from a test cell of ours, as root and without the guard: IPv6 from its own address 1,000, link-local 2,000, forged 4,000; IPv4 from its own address 1,000, forged 2,000. All 10,000 reached the bridge, and none reached the listener. A second reading must show them in our rules.
 
+**The counters, second reading.** The increase on that bridge:
+
+| Our rule | Sent | More than at the first reading |
+| --- | --- | --- |
+| IPv4, forged sender | 2,000 | 2,000 |
+| IPv4, own address | 1,000 | 1,003 |
+| IPv6, sender outside the bridge's network | 7,000, all three kinds | 7,012 |
+
+The few extra ones are from the start of the cells and from a smaller try before. **So our own rules stop everything that was sent, also without the rule of the other work.**
+
+**A wrong statement that this found.** The packets from the cell's own IPv6 address were stopped by the rule for senders from *outside* the network. So for the filter a bridge has no network for IPv6, other than the agent had read in the manual. For our cells that is the safe side. But `install.sh` said that IPv6 goes on working for other programs on these bridges, and it does not. The operator had read that before running it. The text, the model and the tests are corrected. The installed rule is the same, so nothing has to be installed again. No IPv6 packet of `bridge100`, which other work uses, had been stopped up to the second reading.
+
 **Not shown yet:**
 
-- What stopped the packets from a cell's own IPv6 address: our rules, or those of the other work.
 - Whether the rule comes back after a restart. That is part of task 12.
 
 ### Decided or confirmed by the operator
@@ -497,7 +508,7 @@ The operator asked for this task only, and then a stop.
 
 - Switch off the mode that only allows planning.
 - Approve the signing of commits. **[ours]**
-- Run `install.sh` with administrator rights, once.
+- Run `install.sh` with administrator rights, once, and read its counters, twice.
 
 ### Corrections by the operator
 
@@ -507,4 +518,4 @@ The operator asked for this task only, and then a stop.
 
 ### Where to go on
 
-The rule is installed, and all tests pass with it. One thing is open in task 9: the operator runs `install.sh --counters` a second time. The 7,000 packets over IPv6 and the 3,000 over IPv4 that were sent in between must be in the counters of our own rules for bridge101. If some are missing, our rule has a hole that other work hides. Then task 10, when the operator says so.
+The rule is installed, and all tests pass with it. Task 9 is done. Next is task 10, when the operator says so.
