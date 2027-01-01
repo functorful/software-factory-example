@@ -202,6 +202,10 @@ class RefusedTest(CellTest):
         )
         self.assert_start_refused(CellReason.NOT_AS_ASKED)
 
+    def test_a_runtime_that_shares_its_kernel(self):
+        with mock.patch.object(cell_module, "OWN_KERNEL", "another-runtime"):
+            self.assert_start_refused(CellReason.NOT_AS_ASKED)
+
 
 class SilentGatewayTest(CellTest):
     def test_no_gate_when_the_gateway_does_not_answer(self):

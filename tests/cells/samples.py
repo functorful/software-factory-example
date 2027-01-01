@@ -8,6 +8,7 @@ from control_plane.evidence.ledger import (
     CallStatus,
     CountsAs,
     FirewallRule,
+    IsolationLevel,
     Kind,
     RequestStatus,
     Source,
@@ -17,6 +18,7 @@ from control_plane.evidence.ledger import (
 CELL_BODIES: dict[str, dict[str, Any]] = {
     Kind.CELL_STARTED: {
         names.RUNTIME: {names.NAME: "a-runtime", names.VERSION: "1.0"},
+        names.ISOLATION_LEVEL: str(IsolationLevel.KERNEL_PER_CELL),
         names.KERNEL_SHA256: digest("kernel"),
         names.IMAGE_DIGEST: "sha256:" + digest("image"),
         names.NETWORK_POLICY_SHA256: digest("policy"),

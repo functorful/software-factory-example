@@ -52,6 +52,10 @@
    "additionalProperties": false,
    "required": [],
    "properties": {
+    "run_id": {
+     "type": "string",
+     "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
     "product": {
      "$ref": "#/$defs/text"
     },
@@ -267,6 +271,7 @@
       "additionalProperties": false,
       "required": [
        "runtime",
+       "isolation_level",
        "kernel_sha256",
        "image_digest",
        "network_policy_sha256",
@@ -290,6 +295,11 @@
           "$ref": "#/$defs/text"
          }
         }
+       },
+       "isolation_level": {
+        "enum": [
+         "kernel-per-cell"
+        ]
        },
        "kernel_sha256": {
         "$ref": "#/$defs/sha256"

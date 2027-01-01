@@ -8,6 +8,7 @@ from control_plane.cells.errors import CellReason, CellRefusal
 from control_plane.evidence import fields
 from control_plane.evidence.canonical import digest, parse
 from control_plane.evidence.errors import Refusal
+from control_plane.evidence.ledger import IsolationLevel
 
 FORMAT = "factory-cell-policy/1"
 FILE = Path(__file__).parent / "policy.json"
@@ -17,7 +18,13 @@ _some = fields.record
 _check = _some(
     {
         "format": fields.one_of([FORMAT]),
-        "runtime": _some({"name": fields.text, "version": fields.text}),
+        "runtime": _some(
+            {
+                "name": fields.text,
+                "version": fields.text,
+                "isolation_level": fields.one_of(IsolationLevel),
+            }
+        ),
         "kernel": _some({"file": fields.matching(r"[\w.-]+"), "sha256": fields.sha256}),
         "base": _some({"reference": fields.text, "manifest": _image}),
         "image_digest": _image,
@@ -62,6 +69,7 @@ class Policy(NamedTuple):
     sha256: str
     runtime_name: str
     runtime_version: str
+    isolation_level: str
     kernel_file: str
     kernel_sha256: str
     base_reference: str
@@ -88,6 +96,7 @@ class Policy(NamedTuple):
             sha256=digest(content),
             runtime_name=content["runtime"]["name"],
             runtime_version=content["runtime"]["version"],
+            isolation_level=content["runtime"]["isolation_level"],
             kernel_file=content["kernel"]["file"],
             kernel_sha256=content["kernel"]["sha256"],
             base_reference=content["base"]["reference"],

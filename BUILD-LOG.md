@@ -529,9 +529,32 @@ The operator asked for this task only, and then a stop.
 - In B, which TCP ports answered, and that no name server did, is what our own script said from inside. For UDP only our own listener is a witness.
 - The check before each gate is shown to find a hole over IPv4. For IPv6 that was shown in task 8 only, without the rule.
 
+### Task 11: the sandbox fields of the run manifest
+
+The operator asked for this task only, and then a stop. The app was closed once in the middle of it. No test cell was left behind and no change was lost. The checks that were running were started again.
+
+Until now whoever asked for a signature also said what the sandbox was, and the tests said "not applicable". **Now the signer reads it from the ledger:** runtime and version, image digest, isolation level and hash of the network policy, as recorded when each cell started.
+
+| Case | What happens |
+| --- | --- |
+| All cells of the run had the same sandbox | Its values are in the manifest |
+| No cell started | "Not applicable", with that reason |
+| The cells differ | Nothing is signed: `sandboxes-differ` |
+| A cell started without the firewall rule, which only a test can do | Nothing is signed: `firewall-rule-missing` |
+| Somebody hands in the values | Nothing is signed: `field-unknown` |
+
+- **With a real cell:** a program from a clean commit started one cell with the factory's own code, and signed. `verify-manifest` and `verify-ledger` accept it. The test compares the values with what the runtime says and with the policy file.
+- **The isolation level is checked, and not only written down.** Before the gate opens, the runtime must say that it uses its virtual machine handler. A test shows that two cells at once have different kernels.
+- An entry can now name its run. An entry about a started cell has one more field, so a ledger from before today with cells in it is refused. There were only test ledgers.
+- Nine lines broken on purpose. One was not noticed: nothing tested that the ledger is checked before the cells are read from it. There is a test now.
+- All tests: 336 passed in 920 s.
+
+**What this does not show:** the signed kernel is not a field of the manifest. It is in the entry of the cell, and in the network policy file whose hash is in the manifest.
+
 ### Decided or confirmed by the operator
 
-- After task 7: do task 8, then stop. After that: do task 9, then stop. After that: do task 10, then stop.
+- After task 7: do task 8, then stop. After that: do task 9, then stop. After that: do task 10, then stop. After that: do task 11, then stop.
+- The test of row 21 that failed once without an explanation goes into the text of the pull request. The reviewers decide whether to look into it, and how.
 - The choices of section 3 of the plan, with the system service for the firewall rule.
 - Starting the container services, and downloading the kernel and one base image. Neither the services nor the kernel were needed: both were there.
 - The administrator password and the restart: the agent says when, and waits.
@@ -550,4 +573,11 @@ The operator asked for this task only, and then a stop.
 
 ### Where to go on
 
-The rule is installed, and all tests pass with it. Tasks 9 and 10 are done. Next is task 11, the sandbox fields of the run manifest, when the operator says so.
+The rule is installed, and all tests pass with it. Tasks 9 to 11 are done. Next is task 12, the demonstration, when the operator says so.
+
+**For the text of the pull request,** which is opened only when the operator says so. An open point for the reviewers, who decide whether to look into it and how:
+
+- Row 21 (`test_fill_everything`: fill memory, disk and processes) failed once in the first run of task 8, and nobody knows why. The other cell, or our own listener, did not answer for 60 seconds.
+- It did not come back in 75 repeats, and not in the full runs since.
+- A possible cause is that another program had the same port on 127.0.0.1. That is a guess. That fault was found and repaired in the same task.
+- If it fails again, the test now prints what the other cell said.

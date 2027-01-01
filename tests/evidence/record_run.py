@@ -19,16 +19,9 @@ from control_plane.evidence.manifest import RunKind, start_run  # noqa: E402
 
 RUN = "run-1"
 MACHINE = "machine-1"
-NO_CELLS = {NOT_APPLICABLE: "no cells before step 2.2"}
 NO_MODEL = {NOT_APPLICABLE: "this run calls no model"}
 CONDITIONS = {
     names.CANDIDATE: {names.NAME: "evidence-ledger", names.VERSION: "step-2.1"},
-    names.SANDBOX: {
-        names.RUNTIME: NO_CELLS,
-        names.IMAGE_DIGEST: NO_CELLS,
-        names.ISOLATION_LEVEL: NO_CELLS,
-        names.NETWORK_POLICY_SHA256: NO_CELLS,
-    },
     names.MODELS: NO_MODEL,
     names.HARNESS: NO_MODEL,
     names.MACHINE_CLASS: "a throwaway test",

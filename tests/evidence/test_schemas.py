@@ -5,7 +5,7 @@ from typing import Any
 from unittest import mock
 
 from control_plane.evidence import ledger, manifest, names
-from control_plane.evidence.canonical import digest, parse
+from control_plane.evidence.canonical import parse
 from control_plane.evidence.errors import Refusal
 from control_plane.evidence.fields import NOT_APPLICABLE
 from control_plane.evidence.ledger import (
@@ -31,12 +31,6 @@ MANIFEST = "run-manifest"
 
 WITH_EVERYTHING = {
     **CONDITIONS,
-    names.SANDBOX: {
-        names.RUNTIME: {names.NAME: "a-runtime", names.VERSION: "1.0"},
-        names.IMAGE_DIGEST: "sha256:" + digest("image"),
-        names.ISOLATION_LEVEL: "a kernel per cell",
-        names.NETWORK_POLICY_SHA256: digest("policy"),
-    },
     names.MODELS: [
         {
             names.ROLE_CLASS: "builder",
@@ -72,6 +66,8 @@ class SchemaTest(LedgerTest):
         with mock.patch.object(manifest, "inspect_running_code", return_value=state):
             for conditions in (CONDITIONS, WITH_EVERYTHING):
                 run = start_run(self.ledger, RUN, RunKind.RUN)
+                if conditions is WITH_EVERYTHING:
+                    self.ledger.append(Kind.CELL_STARTED, CELL_BODIES[Kind.CELL_STARTED])
                 signed = run.finish(conditions, RESULTS_SHA256)
                 self.manifests.append(parse(signed))
         attribution = {n: 1 if n == names.ATTEMPT else "operator-1" for n in ATTRIBUTION}

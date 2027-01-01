@@ -25,7 +25,7 @@ from control_plane.cells.attempts import Attempts
 from control_plane.cells.errors import CellReason, CellRefusal
 from control_plane.cells.image import NAME
 from control_plane.cells.policy import Policy
-from control_plane.cells.runtime import Runtime, clean
+from control_plane.cells.runtime import OWN_KERNEL, Runtime, clean
 from control_plane.evidence import names
 from control_plane.evidence.fields import NOT_APPLICABLE
 from control_plane.evidence.ledger import (
@@ -207,6 +207,7 @@ class Cell:
                 names.NAME: self._policy.runtime_name,
                 names.VERSION: self._policy.runtime_version,
             },
+            names.ISOLATION_LEVEL: self._policy.isolation_level,
             names.KERNEL_SHA256: self._policy.kernel_sha256,
             names.IMAGE_DIGEST: self._policy.image_digest,
             names.NETWORK_POLICY_SHA256: self._policy.sha256,
@@ -291,6 +292,7 @@ class Cell:
         self.address = place["ipv4Address"].split("/")[0]
         found = {
             "image": made["image"]["descriptor"]["digest"],
+            "isolation": made["runtimeHandler"],
             "read-only": made["readOnly"],
             "rights": sorted(made["capAdd"]),
             "dropped": made["capDrop"],
@@ -309,6 +311,7 @@ class Cell:
         }
         asked = {
             "image": self._policy.image_digest,
+            "isolation": OWN_KERNEL,
             "read-only": True,
             "rights": sorted(self._rights),
             "dropped": ["ALL"],

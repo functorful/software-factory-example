@@ -10,6 +10,7 @@ from control_plane.evidence.errors import Reason
 from control_plane.evidence.fields import NOT_APPLICABLE
 from control_plane.evidence.ledger import (
     LEDGER_FILE,
+    FirewallRule,
     Kind,
     Ledger,
     verify_ledger,
@@ -18,12 +19,16 @@ from control_plane.evidence.manifest import (
     CLEAN,
     DIRTY,
     FORMAT,
+    NO_CELL,
+    SANDBOX,
+    Run,
     RunKind,
     start_run,
     verify_manifest,
 )
 from control_plane.evidence.signing import CONTENT, Purpose, seal
 from control_plane.evidence.worktree import TreeState
+from tests.cells.samples import CELL_BODIES
 from tests.evidence.record_run import CONDITIONS, MACHINE, RESULTS_SHA256, RUN
 from tests.evidence.repository_support import CODE_FILE, Repository, run_python
 from tests.evidence.support import EvidenceTest, make_key, public
@@ -71,6 +76,7 @@ class ManifestTest(EvidenceTest):
                 names.STATE: CLEAN,
             },
             **copy.deepcopy(CONDITIONS),
+            names.SANDBOX: {name: {NOT_APPLICABLE: NO_CELL} for name in SANDBOX},
             names.RESULTS_SHA256: RESULTS_SHA256,
             names.LEDGER_HEAD: {names.LEDGER: "0" * 32, names.SEQ: 0, names.HASH: "0" * 64},
         }
@@ -176,14 +182,9 @@ class SignerTest(ManifestTest):
         self.assert_run_refused(Reason.UNTRACKED_FILE)
 
     def test_missing_field(self):
-        """Each condition in turn, and each part of the sandbox."""
+        """Each condition in turn."""
         ledger = Ledger.create(self.place, self.key, self.public_key, MACHINE)
         without = [{k: v for k, v in CONDITIONS.items() if k != n} for n in CONDITIONS]
-        sandbox = CONDITIONS[names.SANDBOX]
-        without += [
-            {**CONDITIONS, names.SANDBOX: {k: v for k, v in sandbox.items() if k != name}}
-            for name in sandbox
-        ]
         with mock.patch.object(
             manifest, "inspect_running_code", return_value=self.clean()
         ):
@@ -195,6 +196,96 @@ class SignerTest(ManifestTest):
                 self.assertEqual(Kind.RUN_REFUSED, self.entries()[-1][names.KIND])
             run = start_run(ledger, RUN, RunKind.RUN)
             self.verify(run.finish(CONDITIONS, RESULTS_SHA256))
+
+
+class SandboxTest(ManifestTest):
+    """The sandbox comes from the cells in the ledger, and never from whoever signs."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.ledger = Ledger.create(self.place, self.key, self.public_key, MACHINE)
+        state = TreeState(
+            self.repository.folder, self.repository.head(), self.repository.tree(), ()
+        )
+        inspecting = mock.patch.object(manifest, "inspect_running_code", return_value=state)
+        inspecting.start()
+        self.addCleanup(inspecting.stop)
+
+    def cell(self, run_id: str = "", **changes) -> None:
+        body = {**CELL_BODIES[Kind.CELL_STARTED], **changes}
+        attribution = {names.RUN_ID: run_id} if run_id else {}
+        self.ledger.append(Kind.CELL_STARTED, body, attribution)
+
+    def sandbox(self, run: Run) -> dict:
+        return self.verify(run.finish(CONDITIONS, RESULTS_SHA256))[names.SANDBOX]
+
+    def start(self) -> Run:
+        return start_run(self.ledger, RUN, RunKind.RUN)
+
+    def real(self, **changes) -> dict:
+        return {name: CELL_BODIES[Kind.CELL_STARTED][name] for name in SANDBOX} | changes
+
+    def assert_not_signed(self, reason: Reason, run: Run, conditions=CONDITIONS) -> None:
+        self.assert_refused(reason, run.finish, conditions, RESULTS_SHA256)
+        last = self.entries()[-1]
+        self.assertEqual(Kind.RUN_REFUSED, last[names.KIND])
+        self.assertEqual(reason, last[names.BODY][names.REASONS][0][names.REASON])
+
+    def test_values_of_the_cells(self):
+        run = self.start()
+        self.cell(RUN)
+        self.cell()
+        self.assertEqual(self.real(), self.sandbox(run))
+
+    def test_no_cell(self):
+        self.assertEqual(
+            {name: {NOT_APPLICABLE: NO_CELL} for name in SANDBOX}, self.sandbox(self.start())
+        )
+
+    def test_cells_of_others(self):
+        """One from before the run, and one of another run at the same time."""
+        other = {names.IMAGE_DIGEST: "sha256:" + "1" * 64}
+        self.cell(**other)
+        run = self.start()
+        self.cell("run-2", **other)
+        self.assertEqual({NOT_APPLICABLE: NO_CELL}, self.sandbox(run)[names.IMAGE_DIGEST])
+        run = self.start()
+        self.cell("run-2", **other)
+        self.cell(RUN)
+        self.assertEqual(self.real(), self.sandbox(run))
+
+    def test_cells_that_differ(self):
+        for name, value in (
+            (names.RUNTIME, {names.NAME: "a-runtime", names.VERSION: "2.0"}),
+            (names.IMAGE_DIGEST, "sha256:" + "1" * 64),
+            (names.NETWORK_POLICY_SHA256, "1" * 64),
+        ):
+            run = self.start()
+            self.cell(RUN)
+            self.cell(**{name: value})
+            self.assert_not_signed(Reason.SANDBOXES_DIFFER, run)
+
+    def test_a_cell_without_the_firewall_rule(self):
+        """Then its network was not what the policy says. Only a test can start one."""
+        run = self.start()
+        self.cell(RUN)
+        self.cell(RUN, **{names.FIREWALL_RULE: str(FirewallRule.MISSING)})
+        self.assert_not_signed(Reason.FIREWALL_RULE_MISSING, run)
+
+    def test_nobody_else_says_what_the_sandbox_was(self):
+        run = self.start()
+        self.cell(RUN)
+        claimed = {**CONDITIONS, names.SANDBOX: self.real()}
+        self.assert_not_signed(Reason.FIELD_UNKNOWN, run, claimed)
+
+    def test_the_head_is_the_last_entry_that_was_looked_at(self):
+        run = self.start()
+        self.cell(RUN)
+        last = self.entries()[-1]
+        head = self.verify(run.finish(CONDITIONS, RESULTS_SHA256))[names.LEDGER_HEAD]
+        self.assertEqual(
+            (last[names.SEQ], last[names.HASH]), (head[names.SEQ], head[names.HASH])
+        )
 
 
 class VerifierTest(ManifestTest):
@@ -243,6 +334,12 @@ class VerifierTest(ManifestTest):
                     )
                 tried += 1
         self.assertGreater(tried, 50)
+
+    def test_part_of_the_sandbox_missing(self):
+        for name in SANDBOX:
+            content = self.content()
+            del content[names.SANDBOX][name]
+            self.assert_verifier_refuses(Reason.FIELD_MISSING, content)
 
     def test_signed_as_a_ledger_head(self):
         sealed = seal(self.content(), self.key, Purpose.LEDGER_HEAD)

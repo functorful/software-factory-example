@@ -8,6 +8,7 @@ from typing import Any
 
 from control_plane.cells.errors import CellReason, CellRefusal
 
+OWN_KERNEL = "container-runtime-linux"  # starts a virtual machine for each cell
 _COMMAND = "container"
 _SECONDS = 60
 _HOME = str(Path.home())

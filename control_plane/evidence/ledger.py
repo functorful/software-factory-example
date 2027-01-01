@@ -57,6 +57,12 @@ class FirewallRule(StrEnum):
     MISSING = "missing"  # only a test can open the gate then
 
 
+class IsolationLevel(StrEnum):
+    """What keeps a cell apart from the host and from other cells."""
+
+    KERNEL_PER_CELL = "kernel-per-cell"
+
+
 class StopReason(StrEnum):
     AGENT_ENDED = "agent-ended"
     KILLED = "killed"
@@ -116,6 +122,7 @@ BODIES: dict[str, fields.Check] = {
             names.RUNTIME: fields.record(
                 {names.NAME: fields.text, names.VERSION: fields.text}
             ),
+            names.ISOLATION_LEVEL: fields.one_of(IsolationLevel),
             names.KERNEL_SHA256: fields.sha256,
             names.IMAGE_DIGEST: fields.matching(r"sha256:[0-9a-f]{64}"),
             names.NETWORK_POLICY_SHA256: fields.sha256,
@@ -188,8 +195,9 @@ BODIES: dict[str, fields.Check] = {
     ),
 }
 
-# The attribution key of the blueprint's chapter 8.
+# The attribution key of the blueprint's chapter 8, and the run.
 ATTRIBUTION: dict[str, fields.Check] = {
+    names.RUN_ID: fields.run_label,
     names.PRODUCT: fields.text,
     names.INTENT: fields.text,
     names.PLAN: fields.text,
@@ -418,6 +426,14 @@ class Ledger:
 
     def head(self) -> Head:
         return read_head(self._folder, self._public_key)
+
+    def entries(self, first: int = 0) -> list[dict[str, Any]]:
+        """The entries from this number to the head, after a check of the whole ledger."""
+        with self._lock():
+            size = self._settle().size
+            with open(self._folder / LEDGER_FILE, "rb") as file:
+                lines = file.read(size).splitlines()
+        return [parse_canonical(line) for line in lines[first:]]
 
     def sign(self, content: dict[str, Any], purpose: Purpose) -> bytes:
         """Signed with the key of this machine, and checked with its public key."""

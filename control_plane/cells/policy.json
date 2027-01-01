@@ -2,7 +2,8 @@
  "format": "factory-cell-policy/1",
  "runtime": {
   "name": "apple-container",
-  "version": "1.8.0"
+  "version": "1.8.0",
+  "isolation_level": "kernel-per-cell"
  },
  "kernel": {
   "file": "vmlinux-6.18.56-208-debug",

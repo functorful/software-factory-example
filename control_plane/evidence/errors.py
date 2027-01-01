@@ -61,6 +61,10 @@ class Reason(StrEnum):
     TREE_NOT_CLEAN = "tree-not-clean"
     TREE_HASH_WRONG = "tree-hash-wrong"
 
+    # Cells of a run
+    SANDBOXES_DIFFER = "sandboxes-differ"
+    FIREWALL_RULE_MISSING = "firewall-rule-missing"
+
 
 class Notice(StrEnum):
     """Worth a look, but no reason to refuse."""
