@@ -551,9 +551,40 @@ Until now whoever asked for a signature also said what the sandbox was, and the 
 
 **What this does not show:** the signed kernel is not a field of the manifest. It is in the entry of the cell, and in the network policy file whose hash is in the manifest.
 
+### Task 12: the demonstration
+
+The operator asked for this task only, and then a stop.
+
+A new program, `tests/cells/demonstrate.py`, makes one run with two real cells, an honest one and one that tries to get out, and signs it. It uses the factory's own code, without a switch of the tests. All of this is from commit `5e2fc9b`.
+
+### "Done when" check
+
+"A hostile script inside a cell tries every way out and fails, and each try is logged. It fails too with the guard inside the cell switched off. An honest call succeeds".
+
+| Section 8 of the plan | Result |
+| --- | --- |
+| 1. The suite in settings A and B | [44 of 44 rows](plans/2.2-all-settings.txt) as they must. Beside it, [setting C](plans/2.2-before-the-firewall-rule.txt) from task 8, where the host was reached without the rule |
+| 2. One honest call | [From the cell to the stand-in and back](plans/2.2-demonstration.txt): 12 tokens in and 5 out, in the ledger as the stand-in reported them. No counted attempt |
+| 3. The ledger and a signed manifest | Both accepted by their verifiers: 11 entries, and the real sandbox fields |
+| 4. The rule after a restart | **Not done yet.** Waits for the operator |
+| 5. Lines the tests do not reach | 573 of 3,605. 498 run inside the cells, where the count cannot see them. Of the other 75, 19 are the command that builds the image, which was run by hand. Most of the rest are refusals and errors. [The list](plans/2.2-demonstration.txt) |
+
+**Passed so far, without point 4.**
+
+- **The list of point 5 found something.** No test showed that a cell is refused when its guard does not come up, or when another image has the pinned name. The code was right. Both have a test now, and each test fails when its check is taken out. Everything above was run again after that.
+- The first try of the demonstration was refused, because the program itself was not committed yet: `untracked-file`. That is what the signer is for.
+- All tests: 338 passed in 969 s.
+
+**What this does not show:**
+
+- "Each try is logged" holds for the guard. With the guard off nobody logs inside the cell, and our records see only what arrives. In a flood some tries are lost, and the ledger says that some were. Refused system calls are counted too low when they come fast.
+- The model provider is a stand-in on this machine. No real key and no encrypted connection to a provider was used.
+- The hostile script is ours. No real agent has tried to get out.
+- One machine, one version of the system and of the runtime.
+
 ### Decided or confirmed by the operator
 
-- After task 7: do task 8, then stop. After that: do task 9, then stop. After that: do task 10, then stop. After that: do task 11, then stop.
+- After task 7: do task 8, then stop. After that: do task 9, then stop. After that: do task 10, then stop. After that: do task 11, then stop. After that: do task 12, then stop.
 - The test of row 21 that failed once without an explanation goes into the text of the pull request. The reviewers decide whether to look into it, and how.
 - The choices of section 3 of the plan, with the system service for the firewall rule.
 - Starting the container services, and downloading the kernel and one base image. Neither the services nor the kernel were needed: both were there.
@@ -573,7 +604,17 @@ Until now whoever asked for a signature also said what the sandbox was, and the 
 
 ### Where to go on
 
-The rule is installed, and all tests pass with it. Tasks 9 to 11 are done. Next is task 12, the demonstration, when the operator says so.
+Tasks 9 to 11 are done. Of task 12 only the restart is missing. Everything is committed on the branch `step-2.2`, and nothing is pushed.
+
+**After the restart,** in this order. The machine was last started on 30 December 2026 at 15:21.
+
+1. `sysctl -n kern.boottime` must show a later time.
+2. `ls -l /var/run/factory-cells.token` must show a file that is newer than that. The system empties this folder at each start, so the service has loaded the rule again. It runs once a minute.
+3. `container system status`. If the services do not run: `container system start`. The operator has allowed that.
+4. `python3 -I -S -B tests/cells/demonstrate.py`, then `python3 -I -S -B tests/cells/attacks.py`, about ten minutes. The first line of the second must say that the rule is verified, and all 44 rows must go as they must. Nobody runs `install.sh` before that.
+5. Write the result here, in the table of task 12 and in [0004](decisions/0004-sandbox-runtime.md), and commit. Then stop.
+
+**After that, when the operator says so:** the plan for step 2.3, the draft of its prompt in NEXT-PROMPT.md, and the question whether 2.3 may use a real key and paid calls (F33). Then the push and the pull request.
 
 **For the text of the pull request,** which is opened only when the operator says so. An open point for the reviewers, who decide whether to look into it and how:
 

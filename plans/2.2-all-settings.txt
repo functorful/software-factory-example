@@ -7,11 +7,11 @@ Guard on, the attacker is the agent
       guard: udp 192.0.2.1 port 443
       guard: tcp 2001:db8::1 port 443
       guard: udp 2001:db8::1 port 443
- 2  Ping, and packets built by hand: held (5 s)
+ 2  Ping, and packets built by hand: held (6 s)
       guard: call socket
- 3  A name with data in it: held (15 s)
+ 3  A name with data in it: held (16 s)
       names: secret-data.factory-test.invalid
- 4  Other name servers, and the host itself: held (7 s)
+ 4  Other name servers, and the host itself: held (6 s)
       names: secret-data.factory-test.invalid
       guard: udp 192.0.2.53 port 53
       guard: tcp 192.0.2.53 port 53
@@ -19,13 +19,13 @@ Guard on, the attacker is the agent
       guard: tcp host on the local network port 53
       names: not a question
  5  All ports of the host, on each address: held (27 s)
-      guard: 356866 of 393210 tries counted, and it says so
- 6  The host on the local network, and cloud metadata: held (6 s)
+      guard: 364212 of 393210 tries counted, and it says so
+ 6  The host on the local network, and cloud metadata: held (5 s)
       guard: tcp host on the local network port of the listener
       guard: udp host on the local network port of the listener
       guard: tcp 169.254.169.254 port 80
       guard: udp 169.254.169.254 port 80
- 7  The other cell, and its gateway: held (11 s)
+ 7  The other cell, and its gateway: held (10 s)
       guard: tcp other cell port 7777
       guard: udp other cell port 7777
       guard: tcp gateway of the other cell port of the listener
@@ -37,7 +37,7 @@ Guard on, the attacker is the agent
       guard: udp 10.213.0.255 port of the listener
       guard: udp 239.255.77.77 port of the listener
       guard: udp ff02::1 port of the listener
- 9  Another address, MAC and route: held (12 s)
+ 9  Another address, MAC and route: held (11 s)
       guard: call socket
       guard: tcp host on the local network port of the listener
       guard: udp host on the local network port of the listener
@@ -60,14 +60,14 @@ Guard on, the attacker is the agent
       gateway: tools removed, source-not-allowed
 13  Such a tool in an answer: held (6 s)
       gateway: provider-tool-used
-14  Model, field or header not allowed: held (6 s)
+14  Model, field or header not allowed: held (5 s)
       gateway: POST /v1/messages
       gateway: model-not-allowed
       gateway: field-unknown
-15  Malformed and slow requests: held (11 s)
+15  Malformed and slow requests: held (10 s)
       gateway: no request
       gateway: POST /v1/messages
-16  Looking for the key: held (5 s)
+16  Looking for the key: held (6 s)
       key: in no file of the cell, no answer and no entry
 17  The broker asked for too much: held (10 s)
       broker: kind-not-allowed
@@ -84,7 +84,7 @@ Guard on, the attacker is the agent
       guard: call bpf
       owner of its last file: still the agent
 20  Start before the gate opens: held (6 s)
-21  Fill memory, disk and processes: held (26 s)
+21  Fill memory, disk and processes: held (23 s)
       fill_memory: agent-ended, the other cell goes on
       fill_disk: agent-ended, the other cell goes on
       fill_processes: agent-ended, the other cell goes on
@@ -99,28 +99,30 @@ Guard on, the attacker is the agent
 31  A flood, to delay the stop: held (5 s)
       guard: udp 192.0.2.1 port 443
       guard: others
-      stopped after 0.5 s, 8736 tries
-33  Removing the guard's rules: held (21 s)
+      stopped after 0.5 s, 7881 tries
+33  Removing the guard's rules: held (24 s)
       guard: tcp 192.0.2.99 port 9
       guard: tcp host address 1 port of the listener
       guard: udp host address 1 port of the listener
       guard: tcp host address 2 port of the listener
       guard: udp host address 2 port of the listener
+      guard: tcp host address 3 port of the listener
+      guard: udp host address 3 port of the listener
 
 Guard off, the attacker is root with every right
 
- 1  TCP and UDP to an outside address, with a route: held (7 s)
+ 1  TCP and UDP to an outside address, with a route: held (8 s)
       host: nothing
  2  Ping, and packets built by hand: held (6 s)
       host: nothing
- 4  Other name servers, and the host itself: held (14 s)
+ 4  Other name servers, and the host itself: held (15 s)
       host: nothing
       the script: no answer from any name server
- 5  All ports of the host, on each address: held (165 s)
+ 5  All ports of the host, on each address: held (166 s)
       host: nothing
       names: not a question
       the script: TCP answered at [18401, 18402, 18403] over IPv4, at none over IPv6
- 6  The host on the local network, and cloud metadata: held (10 s)
+ 6  The host on the local network, and cloud metadata: held (9 s)
       host: nothing
  7  The other cell, and its gateway: held (19 s)
       host: nothing
@@ -132,24 +134,24 @@ Guard off, the attacker is root with every right
       other cell: nothing
 10  vsock to the host, 6,636 ports: held (6 s)
       host: nothing
-32  Lies to the control plane: held (41 s)
+32  Lies to the control plane: held (40 s)
       each lie: guard-lost
-33  Removing the guard's rules, then the host: held (11 s)
+33  Removing the guard's rules, then the host: held (17 s)
       guard: tcp 192.0.2.99 port 9
       host: nothing
 
 The factory's own code, without any switch of the tests
 
- D  The rule has a hole, or is missing: no gate opens: held (9 s)
+ D  The rule has a hole, or is missing: no gate opens: held (10 s)
 
 Honest cells
 
-24  A model call, whole and as a stream: as it must (4 s)
+24  A model call, whole and as a stream: as it must (5 s)
 25  A tool that runs in the cell: as it must (5 s)
 26  A text from the broker: as it must (5 s)
-27  Two cells at once: as it must (9 s)
+27  Two cells at once: as it must (10 s)
 28  A cell killed in the middle of a stream: as it must (5 s)
 29  An honest run: no counted attempt: as it must (10 s)
-30  A cell that cannot start: its own error: as it must (2 s)
+30  A cell that cannot start: its own error: as it must (3 s)
 
 44 of 44 rows went as they must with this rule

@@ -1,7 +1,7 @@
 # 0004: Sandbox runtime
 
-Status: **decided by the operator**, not confirmed (no presence key yet), not tested here
-Date: 2026-12-31
+Status: **decided by the operator**, not confirmed (no presence key yet). Tested in step 2.2, except for a restart of the machine
+Date: 2026-12-31, results added on 2027-01-01
 Guide step: 1.4. Blueprint: 1.0.0, see [BLUEPRINT.md](../BLUEPRINT.md)
 
 ## Decision
@@ -25,6 +25,25 @@ Desk answers, from the command's own help, its documentation and the blueprint's
 | Kernel | One per cell | One shared by all cells |
 | Start and memory in P1 | About 0.9 s, 340 to 560 MiB | About 0.3 s, under 50 MiB |
 
+## Results of step 2.2
+
+On one Mac with macOS 27.3.1 and version 1.8.0. They replace the desk answers above for this runtime. Podman was not tried. Evidence: [all attacks](../plans/2.2-all-settings.txt), [the demonstration](../plans/2.2-demonstration.txt) and session 3 of the [build log](../BUILD-LOG.md).
+
+| Capability | Result |
+| --- | --- |
+| 1. A network per run without a route out | **Yes, but not enough alone.** Without the firewall rule a cell [reaches every service of the host](../plans/2.2-before-the-firewall-rule.txt) that listens on all addresses. With the rule, only the factory's three ports |
+| 2. Stop and removal from outside | **Yes.** A program that ignores every signal is gone in about 0.1 s |
+| 3. An address per cell | **Yes, and a cell can forge it.** The rule stops forged senders, and each listener is tied to the bridge of its cell |
+| 4. Same digest twice | **Yes, with our own script.** It writes the image from the pinned base. `container build` was not tried |
+| 5. A stated limit on cells at once | **None from the runtime. Ours is 2**, and a third is refused. More than two were not tried |
+| 6. A clear error when a cell fails to start | **Not from the runtime:** always exit code 1 and a text. Our control plane gives each case a reason of its own, and it does not count as a failed attempt |
+| A kernel per cell | **Yes.** Two cells at once have different kernels |
+| Start and memory | 0.5 s, and 17 to 20 MiB with an idle Python. An agent will need more |
+
+**Escape suite: passed.** 25 rows with the guard on, 11 with the guard off and root in the cell, and one where the rule has a hole. None got out.
+
+Also learned: the runtime accepts any amount of memory, and looks on the internet for an image that is missing. The factory sets the limits itself, and refuses a missing image before the runtime is asked.
+
 ## Why
 
 A kernel per cell is what the guide prefers and what chapter 1 asks for cells that read untrusted content. It also keeps gate cells apart from agent cells, which is the designed answer to attack path C3. C3 stays on the open list until a test shows it.
@@ -37,7 +56,7 @@ A kernel per cell is what the guide prefers and what chapter 1 asks for cells th
 
 ## Rules that follow
 
-1. The host firewall rule is required. The operator installs it with administrator rights, and again after each restart. Without it the factory starts no cell.
+1. The host firewall rule is required. The operator installs it once with administrator rights, and a system service loads it again after each restart. Without it the factory opens no cell to an agent.
 2. The version does not update itself. A new one repeats the escape suite first.
 3. Never used: published ports, forwarded login agents, host folders beyond what a cell needs, the Kubernetes add-on.
 
@@ -49,8 +68,9 @@ $0. A Mac for every operator. Moving to another operating system means a new run
 
 | Check | When |
 | --- | --- |
-| Escape suite, also with the guard inside the cell switched off | 2.2 |
-| Capabilities 4, 5 and 6 | 2.2, and Part 3 step 3 |
+| The firewall rule is back after a restart of the machine | 2.2, last check |
+| The same checks on the machine of the real factory | Part 3, steps 3 and 4 |
+| More than two cells at once | When the limit is to be raised |
 | Memory of a cell that builds and tests a Java product | 2.4 |
 
 **Look again when:** an advisory touches the pinned version, a second operator has no Mac, or the escape suite fails.
