@@ -41,7 +41,7 @@ Checked on 2027-01-02 for [record 0008](../decisions/0008-blueprint-1.3.0.md). A
 - **How serious:** low today. Each cell has its own network and its own listeners, each listener is tied to the bridge of its cell, and every other sender is refused and recorded. There is no key to spend yet. It is required before setup step 5, where a try from another account must fail "by address and token".
 - **The repair:** a random token for each run goes into the cell through standard input, never on a command line. The agent gets it as its placeholder key. The gateway and the broker compare it with the token of that cell. A missing one is refused and recorded, a wrong one also counts as an attempt.
 - **What it costs:** the first program in the cell changes, so the image and the hash of the network policy change, and the whole escape suite runs again.
-- **Before 2.3?** It does not have to be. Proposed as the first task of 2.3, because that step changes the same code, and its key is the first real one.
+- **Before 2.3?** It does not have to be. The operator made it the first task of 2.3, because that step changes the same code, and its key is the first real one.
 
 ## Formats that differ from the draft schemas
 

@@ -39,6 +39,7 @@ And about following the guide:
 | 6 | Shared evals | A shared repository beside this factory's own set. The shared one is to be public | "I even want to share the evals repo with the world, so people can see how it is done. I know that it goes against the design, but what we are building here is a demo" |
 | 7 | Which models may see the code | Remote and local. Remote ones first, local ones after the first merge | "it makes building it now simpler allowing for adding more options later" |
 | 8 | The temporary key for 2.3 | The operator makes it at the end of 2.3, with a cap of $5 | "Here I would also follow the blueprint decision." |
+| 9 | The token for each run, which the gateway and the broker ask for | The first task of 2.3, before the meter | "Yes, make it task 1" |
 
 ## Accepted: signing without a touch
 
@@ -105,7 +106,7 @@ Every change in the new version that touches this factory. Rows marked + were fo
 | 24 | + The blueprint has a new address | BLUEPRINT.md |
 | 25 | The check of 2.1 is stricter, and draft schemas exist | Checked, see the [evidence](../plans/update-1.3.0-evidence.md) |
 | 26 | The check of 2.2 includes the capabilities left to try | Checked, same place |
-| 27 | The gateway knows a cell by its network and by a token | Missing. Proposed as the first task of 2.3 |
+| 27 | The gateway knows a cell by its network and by a token | Missing. Decided: the first task of 2.3 |
 | 28 | 2.3: a stricter check, required attribution, a unit for money | Plan 2.3 revised |
 | 29 | 2.4 must show C3, 2.8 must show K6, and 2.13 is new | Plan 2.3, section 11 |
 
@@ -114,7 +115,6 @@ Every change in the new version that touches this factory. Rows marked + were fo
 | What | Needed by |
 | --- | --- |
 | The operator's yes to scratch repositories for the separation test | The session of that test, before 2.3 |
-| Whether the token for each run comes first in 2.3 | The start of 2.3 |
 | What of the evals is published, and when, and whether that includes this factory's own set. Proposed: format, scripts and general tasks at once, hostile changes after their test | 2.12 |
 | One workspace for all role classes, or one for each | Setup step 9 |
 | A new key for 2.11, about $9 for three runs | 2.11 |

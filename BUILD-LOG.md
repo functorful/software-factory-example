@@ -864,6 +864,7 @@ Show me that evidence, then stop and wait for me. I start step 2.3 in a new sess
 - **Which models may see the code.** Remote and local models, remote ones first. The operator: "we should support both because that gives more options to factory operators that give it a try", and "I don't mind your recommendation (B), it makes building it now simpler allowing for adding more options later".
 
 - **The temporary key for step 2.3.** The operator makes it at the end of 2.3, as the guide says. "Here I would also follow the blueprint decision. It was made for a reason and we should try it, test and document how that went. If it turns out to be a bad decision, then the blueprint needs to be re-evaluated. If we don't follow the blueprint we won't be able to give feedback on it."
+- **The token for each run.** The operator first asked what the blueprint and the prompt of this session say about it. Both point to adding it, and the prompt expected it to be cheapest in 2.3. Then: "Yes, make it task 1".
 
 ### Corrections
 
@@ -873,7 +874,7 @@ Show me that evidence, then stop and wait for me. I start step 2.3 in a new sess
 
 ### What only a person could do
 
-- Answer the eight decisions, and accept the risks in writing.
+- Answer the decisions, and accept the risks in writing.
 - Say what may be public: the kind of key, and the evals.
 - Nothing needed the operator's hands on the machine in this session.
 
@@ -893,9 +894,9 @@ Show me that evidence, then stop and wait for me. I start step 2.3 in a new sess
 | --- | --- |
 | BLUEPRINT.md names the new commit, and its commands give the hash in its table | Passed, run in a new empty folder |
 | Every change that touches this factory is in the table, with what was done | Passed, 29 rows in 0008 |
-| Each decision has an answer or is recorded as open | Passed. Eight answers. What of the evals is published, and the yes to the scratch repositories, are recorded as open |
+| Each decision has an answer or is recorded as open | Passed. Nine answers, the token for each run included. What of the evals is published, and the yes to the scratch repositories, are recorded as open |
 | Each part of the new checks for 2.1 and 2.2 has a result | Passed. All parts pass, three of them by our own reading of the text |
-| NEXT-PROMPT.md and the plan for 2.3 fit the new version | Passed. The token for each run waits for the operator's yes |
+| NEXT-PROMPT.md and the plan for 2.3 fit the new version | Passed. The token for each run is its first task |
 
 No attempt at these checks failed.
 

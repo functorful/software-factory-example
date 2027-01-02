@@ -60,11 +60,10 @@ End with one line for each try of the plan: passed, failed, or not shown. Correc
 
 ## 2. Step 2.3, the budget meter
 
-**Three places need you:**
+**Two places need you:**
 
-1. **The token for each run.** Keep one of the two lines that start with "The token for each run", and delete the other. The [plan](plans/2.3-budget-meter.md) explains it in section 4, and the [evidence](plans/update-1.3.0-evidence.md) says how serious it is. Recommended: yes.
-2. **The key for the check with the real provider,** near the end of the step. You spend about $1 and at most $5, and make and delete a workspace and a key yourself. Without it 2.3 does not pass, and 2.4 does not start.
-3. **The effort setting,** if you start with another one.
+1. **The key for the check with the real provider,** near the end of the step. You spend about $1 and at most $5, and make and delete a workspace and a key yourself. Without it 2.3 does not pass, and 2.4 does not start.
+2. **The effort setting,** if you start with another one.
 
 ````text
 We're building an L1 software factory in this repository from a public blueprint. BLUEPRINT.md says which one and pins the commit. Part 1, the decisions, and steps 2.1 and 2.2 are done: the evidence ledger, and the cells with their gateway, broker and firewall rule. The factory has moved to blueprint 1.3.0, and the separation test of step 1.3 has passed. In this session, do only step 2.3: the budget meter at the gateway.
@@ -80,9 +79,7 @@ I agree with the choices in section 3 of the plan.
 
 The check with the real provider: yes, as task 11 describes it. I spend at most $5. I make the workspace, its cap and the key, I run the script, and I delete the key afterwards. Then the script makes one call with the deleted key, and it must be refused. Tell me when you need me, and then wait.
 
-The plan's open question, so don't ask it again. KEEP ONE LINE:
-- The token for each run: yes, as task 1, before the meter.
-- The token for each run: not in this step. Write in the log that it is owed before setup step 5.
+The token for each run is task 1, before the meter. I have decided that, so don't ask it again.
 
 You may start the container services without installing a kernel. Other programs and containers on this machine are not ours. Don't stop or change them.
 
@@ -115,5 +112,5 @@ Keep BUILD-LOG.md, with one entry per session. It is the source for a public how
 - what the next person should do differently
 Write entries as things happen, and never tidy away failures. Mark what is specific to our tools. Keep secrets, account names, personal details and private product details out of both logs.
 
-Follow the plan's order of work: the tries of section 5 first, then tests first. Stop after task 8 and show me where you are. Go on when I say so. End with the evidence in section 8 of the plan. Then write a plan for step 2.4 that a fresh session can follow from this repository alone, and draft its prompt in NEXT-PROMPT.md. I'll edit it before I use it.
+Follow the plan's order of work: the token first, then the tries of section 5. Write tests first. Stop after task 8 and show me where you are. Go on when I say so. End with the evidence in section 8 of the plan. Then write a plan for step 2.4 that a fresh session can follow from this repository alone, and draft its prompt in NEXT-PROMPT.md. I'll edit it before I use it.
 ````

@@ -91,7 +91,7 @@ The text above is as it was decided then. What applies now, decided in [0008](00
 | Check | Step | If it fails |
 | --- | --- | --- |
 | No agent cell reaches a gate cell (C3) | 2.4 | No agent cell beside a gate cell |
-| The escape suite with the token for each run | 2.3, if the operator agrees to that task | 2.3 does not go on |
+| The escape suite with the token for each run | 2.3, task 1 | 2.3 does not go on |
 | The firewall rule from a test cell on the machine of the factory | Setup step 4, and after each restart | No cell starts |
 
 The card: [sandbox runtime](../capabilities/sandbox-runtime.md).
