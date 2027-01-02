@@ -706,7 +706,7 @@ After a restart of the machine: `container system start --disable-kernel-install
 **Agent:** Claude Code, desktop app **[ours]**
 **Model:** Claude Opus 5.6 **[ours]**
 **Effort:** High, as the operator said. The agent itself sees only a number, 8 **[ours]**
-**Elapsed time:** started about 23:43 CET
+**Elapsed time:** started about 23:43 CET, and ended on 2027-01-02 at about 12:56. The night lies in between, so the time of work is not known
 **Model cost:** unknown
 
 ### The prompt, word for word
@@ -834,6 +834,14 @@ Show me that evidence, then stop and wait for me. I start step 2.3 in a new sess
 - **Slip:** to see whether a copy of the blueprint lay next to this repository, the agent listed the names of the neighbouring folders. One of them has a name that looks like a repository for evals, which the prompt says never to search for. Nothing in it was opened, and its name is not written down here. The list was not needed: the address of the blueprint was the question, and the host answers that.
 - All tests were started at commit `9821345`, in a fresh clone outside the repository, so that changes to the records here cannot make its code count as uncommitted.
 
+- All tests passed at that commit: 375 tests, 34 of 34 cases for the ledger and the manifest, 45 of 45 rows in real cells with the firewall rule, and the demonstration.
+- Task 2: a table of 29 changes that touch this factory, 12 of them found in addition to the operator's list. It is in record 0008, with what was done about each.
+- Task 3: eight decisions, one at a time. See below.
+- Task 4: new pin, record 0008, a dated note on each of the eight older records, three capability cards. The commands in BLUEPRINT.md were run in a new empty folder and gave the hash in its table.
+- The 79 feedback points were checked by three helper agents that could only read, each with a third of the list. They had to copy the sentence that answers a point. A script then looked up all those quotes: each one is in the new text, and none was in the old. One verdict was made stricter by hand (F54). 38 are answered, 9 in part, 32 not at all. New points: F80 to F85. **[ours]**
+- Task 5: each part of the new checks for 2.1 and 2.2 passes. One thing that a chapter asks for is missing, the token for each run. Nothing was repaired.
+- Task 6: the plan for 2.3 was revised, and all 18 quotes in it were compared with the new text by a script. The order changed, so the separation test got a short plan and a prompt of its own.
+
 ### Decided or confirmed by the operator
 
 - **What is accepted in writing,** in answer to "Do you accept all three parts (A), or do you choose B or C?": "Accept all three". The three parts are the eight open attack paths with their deadlines, the risks of trusting the machine, and the wider rule about agents.
@@ -860,3 +868,40 @@ Show me that evidence, then stop and wait for me. I start step 2.3 in a new sess
 ### Corrections
 
 - **The recommendation on keys did not fit the operator's machine, and was not clear.** The agent recommended "two touch keys" without asking what the machine has, or how much hardening this factory needs. The operator asked whether that means two computers. It does not: it means one key to use and one spare. Cause: a recommendation before the criteria were known. What would have prevented it: "Ask which hardware I have, and how simple the setup must be, before you recommend a kind of key."
+- **Two recommendations left the blueprint without need.** For the separation test the agent recommended a later moment than the guide, and the operator chose the guide. They then gave the reason for the next decision as well: without following the blueprint there is no feedback on it. Cause: the agent weighed time and cost, and did not know that trying the blueprint is a goal of its own. What would have prevented it: "This build also tests the blueprint. Follow it, and leave it only for a reason that you can name."
+- **A risk was brought as a rule.** The agent asked the operator to keep the evals away from other agents. The operator sees that as a question of the hardening level. What would have prevented it: "This is a demo with little need for hardening. Tell me the risk, and let me choose."
+
+### What only a person could do
+
+- Answer the eight decisions, and accept the risks in writing.
+- Say what may be public: the kind of key, and the evals.
+- Nothing needed the operator's hands on the machine in this session.
+
+### Settled by the agent, without asking
+
+- The eight questions of the new guide were answered from earlier records (0000).
+- One workspace at the provider or one for each role class: open until setup step 9, when the keys are made (0006).
+- The guess of $1 for a change stays, although the blueprint measured $0.16, because it was another product (0006).
+- Weaknesses that are not fixed stay in this log and the plans until the first real key exists. After that they are never public (0002).
+- Our own formats stay. Money stays in billionths, and a call has one reading (plan 2.3).
+- An unusable reading is charged in full, **and** room for the answer is set aside before a call. Both are recommended (plan 2.3).
+- No public example of a hostile change counts as it is (0008).
+
+### "Done when" check
+
+| Check | Result |
+| --- | --- |
+| BLUEPRINT.md names the new commit, and its commands give the hash in its table | Passed, run in a new empty folder |
+| Every change that touches this factory is in the table, with what was done | Passed, 29 rows in 0008 |
+| Each decision has an answer or is recorded as open | Passed. Eight answers. What of the evals is published, and the yes to the scratch repositories, are recorded as open |
+| Each part of the new checks for 2.1 and 2.2 has a result | Passed. All parts pass, three of them by our own reading of the text |
+| NEXT-PROMPT.md and the plan for 2.3 fit the new version | Passed. The token for each run waits for the operator's yes |
+
+No attempt at these checks failed.
+
+### What the next person should do differently
+
+- **Read the newest version of the blueprint before you start Part 1,** and pin that. Most of this session was work that a day of waiting would have saved.
+- **Say at the start what the factory is for and how much hardening it needs.** Several of the eight decisions followed from that.
+- **Run the separation test in Part 1,** before anything is built.
+- Have helpers copy the sentence that proves a point, and check the copies with a script. That is quicker than reading twice, and it catches invented answers.
