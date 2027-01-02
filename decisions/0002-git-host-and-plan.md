@@ -3,6 +3,7 @@
 Status: **decided by the operator**, not confirmed (no presence key yet), not tested on the host
 Date: 2026-12-31
 Guide step: 1.2. Blueprint: 1.0.0, see [BLUEPRINT.md](../BLUEPRINT.md)
+Updated: 2027-01-02, see the [note at the end](#note-of-2027-01-02-blueprint-130)
 
 ## Decision
 
@@ -79,3 +80,25 @@ The guide asks for a Deep evaluation. Only the desk stages could be done now (F4
 | Exit drill: copy all records to another host | Before the first real product merge |
 
 **Look again when:** a private product joins, prices or plan limits change, or the separation test fails.
+
+## Note of 2027-01-02: blueprint 1.3.0
+
+The text above is as it was decided then. What applies now, decided in [0008](0008-blueprint-1.3.0.md):
+
+- **The separation test comes before step 2.3,** and not in Part 3. It also shows that a credential that can only read sees the host's rules. Step 2.8 needs that. Whether it also sees who may pass them is written down, and the host's documentation says no.
+- **Weaknesses that are not fixed yet are public,** against the blueprint and against the last point of "Never published" above. The operator: "Yes it should be public, the whole process should be open. There should be no secrets or private information in any of that." Our reading is that this also holds after the first real key exists. The rest of that list stays as it is: addresses and settings of the backup machine, the person to call, and full transcripts are never published.
+- **The shared evals repository is to be public** in this example, against SR8. What is published when is open until step 2.12. The factory's own set stays private until the operator decides otherwise.
+- The rule "Factory keys stay on the operator's machine" stands. Other agents share that account for now.
+
+**Still owed**
+
+| Check | Step | If it fails |
+| --- | --- | --- |
+| The separation test, on scratch repositories | Before 2.3 | The layout changes first ([0003](0003-record-layout.md)), then the host |
+| A pull request from an outside account starts no job without an approval (try 4b), if the separation test could not show it | Before setup step 12 | No merge to a real product |
+| The eight secret rules | Setup step 2 | The record stays closed until it is fixed |
+| A removed rule is noticed (K6) | 2.8 | No merge to a real product |
+| Workflow budget of $0 | Setup step 2 | No workflow |
+| Exit drill: copy all records to another host | Before setup step 12 | No merge to a real product |
+
+If the host itself fails: of the options above, GitLab Free and a Forgejo of our own are other hosts. Neither is adopted, and each would need its own evaluation.

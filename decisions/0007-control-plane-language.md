@@ -3,6 +3,7 @@
 Status: **decided by the operator**, not confirmed (no presence key yet)
 Date: 2026-12-31
 Guide step: none. The guide does not ask for this decision (F37). Blueprint: 1.0.0, see [BLUEPRINT.md](../BLUEPRINT.md)
+Updated: 2027-01-02, see the [note at the end](#note-of-2027-01-02-blueprint-130)
 
 ## Decision
 
@@ -30,3 +31,13 @@ The same words accept the other choices in section 3 of the [plan for step 2.1](
 $0. Needs Python 3.12 or newer, and stops with a clear message on an older one. The tests ran on 3.15.3, and in a review also on 3.14.11. 3.12 and 3.13 were not tried.
 
 **Look again when:** a component needs something the standard library does not have, or Python on the machine changes to a version the tests have not passed on.
+
+## Note of 2027-01-02: blueprint 1.3.0
+
+The text above is as it was decided then. What applies now, decided in [0008](0008-blueprint-1.3.0.md):
+
+- **The guide now asks for this decision,** as step 1.7. This record answers it, and F37 is closed.
+- The guide wants a language that the operator can review, and prefers the standard library. Both choices fit.
+- **Our own formats stay,** although the blueprint now has draft schemas. The differences are in the [evidence of this move](../plans/update-1.3.0-evidence.md).
+
+**Still owed:** nothing. What would replace Python was not decided.

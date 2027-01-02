@@ -3,6 +3,7 @@
 Status: **decided by the operator**, not confirmed (no presence key yet), not enforced yet (no gateway, no key, no spending)
 Date: 2026-12-31
 Guide step: 1.6. Blueprint: 1.0.0, see [BLUEPRINT.md](../BLUEPRINT.md)
+Updated: 2027-01-02, see the [note at the end](#note-of-2027-01-02-blueprint-130)
 
 ## Decision
 
@@ -67,3 +68,20 @@ These are limits, not forecasts. An operator still signs a limit for each spec.
 | Replace the guesses with our own prices | After the first spec |
 
 **Look again when:** the first spec is done, a limit stops useful work, or a price or model changes.
+
+## Note of 2027-01-02: blueprint 1.3.0
+
+The text above is as it was decided then. What applies now, decided in [0008](0008-blueprint-1.3.0.md):
+
+- **The check of 2.3 uses a real key.** The operator makes it at the end of that step, in a workspace of its own with a cap of $5, and deletes it afterwards. A call with the deleted key must be refused. That settles the second row of "Still owed". Step 2.11 gets another key. At the blueprint's price three runs cost about $9.
+- **One workspace for each role class** is what the blueprint prefers where the provider can cap it. Above we chose one for all. Open until setup step 9, when the keys are made.
+- **A better number for a change:** 20 honest Java changes cost $0.11 to $0.27 each, $0.16 on average, with Sonnet 5.6 at medium effort (guess G119). That was another product. Our guess of $1 stays until we have our own numbers, because it is on the safe side.
+- **Agents share the account with the keys,** so the cap at the provider is what limits a stolen one.
+
+**Still owed**
+
+| Check | Step | If it fails |
+| --- | --- | --- |
+| The gateway refuses the next call at a limit | 2.3 | 2.3 is not passed |
+| The provider refuses a call above a cap | Setup step 9 | No real key |
+| One workspace, or one for each role class | Setup step 9 | One for each |

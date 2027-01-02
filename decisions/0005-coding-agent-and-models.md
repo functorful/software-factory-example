@@ -3,6 +3,7 @@
 Status: **decided by the operator**, not confirmed (no presence key yet), not admitted (the 13 admission tests run in Part 3 step 10)
 Date: 2026-12-31
 Guide step: 1.5. Blueprint: 1.0.0, see [BLUEPRINT.md](../BLUEPRINT.md)
+Updated: 2027-01-02, see the [note at the end](#note-of-2027-01-02-blueprint-130)
 
 ## Decision
 
@@ -64,3 +65,23 @@ Claude Code was recommended because the blueprint's costs and success rates were
 | Alternates per tier | Before Part 3 step 10 |
 
 **Look again when:** a price or model changes, the agent fails admission, or the reviewer misses planted mistakes.
+
+## Note of 2027-01-02: blueprint 1.3.0
+
+The text above is as it was decided then. What applies now, decided in [0008](0008-blueprint-1.3.0.md):
+
+- **Local models are allowed too,** for any tier, and remote ones come first. After the first merge a local one may join: first as an extra reviewer that can only block, then for small jobs whose form a script checks, then for first tries at building. Each has to pass the tests of that role.
+- **The price table is part of step 2.3,** and not 2.5.
+- The reviewer stays on the strongest model.
+
+**Still owed,** besides the table above
+
+| Check | Step | If it fails |
+| --- | --- | --- |
+| Our count of tokens is within 2% of the provider's, for each model | 2.3 | 2.3 is not passed |
+| The 13 admission tests, with each model | Setup step 10 | OpenCode is evaluated. It is not adopted |
+| A second reader, a person or an agent of another vendor | Setup step 10 | No admission |
+| Alternates for each tier, in order | Before setup step 10 | An outage stops the work |
+| The reviewer finds planted mistakes | 2.11 | Another model is tried for that role |
+
+The card: [coding agent](../capabilities/coding-agent.md).

@@ -3,6 +3,7 @@
 Status: **decided by the operator**, not confirmed (no presence key yet). Tested in step 2.2
 Date: 2026-12-31, results added on 2027-01-01
 Guide step: 1.4. Blueprint: 1.0.0, see [BLUEPRINT.md](../BLUEPRINT.md)
+Updated: 2027-01-02, see the [note at the end](#note-of-2027-01-02-blueprint-130)
 
 ## Decision
 
@@ -76,3 +77,21 @@ $0. A Mac for every operator. Moving to another operating system means a new run
 | Memory of a cell that builds and tests a Java product | 2.4 |
 
 **Look again when:** an advisory touches the pinned version, a second operator has no Mac, or the escape suite fails.
+
+## Note of 2027-01-02: blueprint 1.3.0
+
+The text above is as it was decided then. What applies now, decided in [0008](0008-blueprint-1.3.0.md):
+
+- **A kernel per cell is now required here,** because the factory lives in the operator's account and the operator signs without a touch. So **Podman is no fallback** in this setup.
+- **If this runtime fails,** there is no approved replacement. Work in cells stops, and the operator chooses: another runtime with a kernel per cell, or a touch key or an account of its own, which would allow Podman with one cell at a time.
+- Step 2.2 was this choice's conformance check, and it passed. It is repeated in setup step 3.
+
+**Still owed,** besides the table above
+
+| Check | Step | If it fails |
+| --- | --- | --- |
+| No agent cell reaches a gate cell (C3) | 2.4 | No agent cell beside a gate cell |
+| The escape suite with the token for each run | 2.3, task 1 | 2.3 does not go on |
+| The firewall rule from a test cell on the machine of the factory | Setup step 4, and after each restart | No cell starts |
+
+The card: [sandbox runtime](../capabilities/sandbox-runtime.md).
