@@ -3,6 +3,7 @@
 Status: **accepted by the operator**, 2026-12-31. Not signed: no presence key exists yet
 Date: 2026-12-31
 Blueprint: 1.0.0, see [BLUEPRINT.md](../BLUEPRINT.md)
+Updated: 2027-01-02, see the [note at the end](#note-of-2027-01-02-blueprint-130)
 
 ## What the guide asks for
 
@@ -43,3 +44,43 @@ No coding agent runs outside a cell in the account that holds the factory's keys
 Given on 2026-12-31, in answer to: "Do you accept both points above, and confirm that your git host and model provider accounts can each carry a spending cap?"
 
 That the accounts *can* carry a cap is confirmed. Whether a cap is set, and how high, belongs to decision 1.6.
+
+## Note of 2027-01-02: blueprint 1.3.0
+
+The text above is as it was decided then. What applies now, decided in [0008](0008-blueprint-1.3.0.md):
+
+**What is accepted now.** The list of ten became eight, and each has a deadline. Until its test passes, the feature that opens the path stays off.
+
+| Path | Closed before |
+| --- | --- |
+| B5 | Setup step 12, by step 2.13. Until then only documentation is merged |
+| C3 | The end of step 2.4 |
+| K6 | The end of step 2.8 |
+| B10 | The first release that the factory builds |
+| C8, C9 | The first web scout agent |
+| Q10 | Never opened at L1: no routine reads documents |
+| K7 | The first new or reset machine, at the latest setup step 13 |
+
+K1 and S3 are accepted without a deadline, as risks of a trusted machine. An agent that breaks out of its cell is **not** accepted.
+
+**The agent rule** became wider in the blueprint. This factory does not follow it for now, and the operator decides when it does.
+
+**The eight questions of the new guide,** answered from earlier decisions:
+
+| Question | Answer | Where |
+| --- | --- | --- |
+| What is the first product for? | Real use | 0001 |
+| How much of the life cycle runs by itself? | All of it in the end, deployment and monitoring included. Today tests and releases do | 0001 |
+| What does a push to its main branch start? | A release | 0001 |
+| How much is R0 or R1? | Documentation, and about 8% of the code | 0001 |
+| May the factory's records be public? | Yes, without secrets | 0002 |
+| Languages, registries, systems? | Java 21 with Gradle. Its registry and systems are looked up in step 2.9 | 0001 |
+| Which models may see the code? | Remote and local | 0008 |
+| How does the operator sign? | A password manager key. The other kinds are supported | 0008 |
+
+**Still owed**
+
+| Check | Step | If it fails |
+| --- | --- | --- |
+| A cap at the model provider refuses a call | 2.3 for the temporary key, setup step 9 for the real one | No key is used |
+| A spending cap at the git host | Setup step 2 | No workflow is switched on |

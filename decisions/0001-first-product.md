@@ -3,6 +3,7 @@
 Status: **decided by the operator**: product, data classes and limits. The first draft's manual conditions were rejected and replaced
 Date: 2026-12-31
 Guide step: 1.1. Blueprint: 1.0.0, see [BLUEPRINT.md](../BLUEPRINT.md)
+Updated: 2027-01-02, see the [note at the end](#note-of-2027-01-02-blueprint-130)
 
 ## Decision
 
@@ -87,3 +88,24 @@ This is also the blueprint's scope (decision D3, chapter 9). A routine release n
 ## Risk that stays
 
 A change that passes every gate and also does something hostile (B5) would here sit in a tool with access to backups. With automatic deployment, no person stands between such a change and the machine. What limits it: the factory may change only documentation and two read-only commands, the test storage run comes first, and the delivery account cannot delete data. None of these detects it.
+
+## Note of 2027-01-02: blueprint 1.3.0
+
+The text above is as it was decided then. What applies now, decided in [0008](0008-blueprint-1.3.0.md):
+
+- **The first spec changes documentation only.** The two read-only commands wait until step 2.13 has passed. A merge of documentation publishes a release too, because every merge does.
+- **Protections come before delivery.** The order above is replaced. After the first merge: held-out tests, reader agents and adversary agents, and directly after them the factory's own delivery with monitoring. Until that works, the operator installs new versions on the backup machine by hand.
+- **The product's pipeline goes on releasing.** Read again in commit `38f9e94916ae0b087bc193a696882b11909f74e3`, still its newest: no stored secret, a token that can only read except in the job that publishes, and that job runs no product code. One weak spot is open: actions are not pinned to a commit. It is closed before the first merge.
+- **The factory takes over the releases** when its own path does every automatic step of today for every system, was rehearsed and rolled back once, removes the old right to publish in the same change, and can be undone in one change. The operator signs that.
+- **While B5 is open,** nobody runs what the factory built in the account that holds its keys, unless they have read the change.
+- **Integration tests:** each process that is judged gets a fresh stand-in for the service, under a user of its own.
+- **For Java** we write our own forged test results and our own right changes (step 2.5), and list how a package can run code during a build (step 2.9). The blueprint measured neither.
+
+**Still owed**
+
+| Check | Step | If it fails |
+| --- | --- | --- |
+| The actions of the product are pinned | Before setup step 12 | No merge |
+| The integration tests run in a closed cell | 2.4 | Changes to that code stay out |
+| The capability check finds 19 hostile Java changes | 2.13 | Documentation only |
+| Each system that the product is built for is covered by the factory's own path | Before it takes over | The old pipeline keeps the rest |
