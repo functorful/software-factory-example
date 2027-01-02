@@ -883,7 +883,7 @@ Show me that evidence, then stop and wait for me. I start step 2.3 in a new sess
 - The eight questions of the new guide were answered from earlier records (0000).
 - One workspace at the provider or one for each role class: open until setup step 9, when the keys are made (0006).
 - The guess of $1 for a change stays, although the blueprint measured $0.16, because it was another product (0006).
-- Weaknesses that are not fixed stay in this log and the plans until the first real key exists. After that they are never public (0002).
+- Weaknesses that are not fixed stay in this log and the plans until the first real key exists. After that they are never public (0002). **Corrected in the review below:** this was not the agent's to settle, and the operator decided otherwise.
 - Our own formats stay. Money stays in billionths, and a call has one reading (plan 2.3).
 - An unusable reading is charged in full, **and** room for the answer is set aside before a call. Both are recommended (plan 2.3).
 - No public example of a hostile change counts as it is (0008).
@@ -906,3 +906,26 @@ No attempt at these checks failed.
 - **Say at the start what the factory is for and how much hardening it needs.** Several of the eight decisions followed from that.
 - **Run the separation test in Part 1,** before anything is built.
 - Have helpers copy the sentence that proves a point, and check the copies with a script. That is quicker than reading twice, and it catches invented answers.
+
+### The pull request and its review (2027-01-02)
+
+- The branch was pushed and [pull request 5](https://github.com/functorful/software-factory-example/pull/5) was opened when the operator asked for it. The host's program gets its token from a password manager, and had no terminal to ask in. With one attached, it took the first token on its list without a question to the operator. The operator was told. **[ours]**
+- A [review](https://github.com/functorful/software-factory-example/pull/5#pullrequestreview-6589934654) found seven points, all in the text. The app that watches the pull request did not report it to the agent. The operator did. **[ours]**
+- All seven were right and were fixed. The claims about the git host were looked up in its documentation first.
+
+**What the operator decided.** A weakness that is not fixed yet may be public: "Yes it should be public, the whole process should be open. There should be no secrets or private information in any of that." That it goes on after the first real key is our reading.
+
+**Corrections**
+
+| # | What was wrong | Cause | What would have prevented it |
+| --- | --- | --- | --- |
+| 1 | The read-only credential covered all scratch repositories, so it could read the eval set that it must be refused by | "The scratch repositories" was written without going through each try with it | "For each credential in a test, list what it may reach, and check every try against that list." |
+| 2 | A try asked for the list of who may pass a rule. The host does not show that to a reader. The plan suspected it and still made it part of the pass | A doubt was written down and not looked up, although the documentation is public | "Look up every doubt about the host in its documentation before you write the plan." |
+| 3 | The fork try was given to the operator, for whom the host asks no approval | As 2 | As 2 |
+| 4 | The prompt forbade the test that it asks for, and had a line about containers that it does not need | The rules were copied from the prompt of another step | "Read the finished prompt once as the next session: is every task allowed by the rules?" |
+| 5 | Settings, the use of the credential, a start by dispatch, and force-push on the notes were left open | The plan was written quickly at the end of a long session | "A plan for the host lists every setting, and says who types what." |
+| 6 | A departure from the blueprint was listed as settled by the agent | It looked like a detail of wording | "Every departure from the blueprint is the operator's decision. Settle only what follows it." |
+| 7 | The prompt for 2.3 lacked the rule on the shared evals repository | The rule was added to one prompt and not to the other | "A new rule goes into every open prompt." |
+
+- While fixing point 2 and 3 the agent first wrote that the fork try holds nothing up, whatever it shows. That was too wide, and was corrected before the commit: "not shown" holds nothing up, and a failure does.
+- Point 8 of the review is for later, by its own heading, and was not done: hostile changes must never be committed to a repository that becomes public, because its history becomes public too. It is needed by step 2.12.

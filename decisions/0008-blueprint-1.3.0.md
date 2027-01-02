@@ -40,6 +40,7 @@ And about following the guide:
 | 7 | Which models may see the code | Remote and local. Remote ones first, local ones after the first merge | "it makes building it now simpler allowing for adding more options later" |
 | 8 | The temporary key for 2.3 | The operator makes it at the end of 2.3, with a cap of $5 | "Here I would also follow the blueprint decision." |
 | 9 | The token for each run, which the gateway and the broker ask for | The first task of 2.3, before the meter | "Yes, make it task 1" |
+| 10 | Whether a weakness that is not fixed yet may be public | Yes | "Yes it should be public, the whole process should be open. There should be no secrets or private information in any of that." |
 
 ## Accepted: signing without a touch
 
@@ -57,6 +58,7 @@ The factory cannot tell that a person approved. A program that captures the pass
 | No agent runs outside a cell in the account with the keys, or where the operator signs | Agents may share the account. **The operator decides when they move out.** The plan: before the factory gets credentials for the backup machine, or publishes releases by itself | An agent misled by something it read can change the factory, take its provider keys, raise a signing prompt or capture the password |
 | The seven tries from the build agent's account must all fail before real keys are made (setup step 5), and again in step 7 | They cannot all fail here. Proposed: the script runs all the same, and the operator reads which tries succeed before real keys are made | As above. The provider keys get a low cap |
 | The eval set is private, and so is a shared part (SR8) | The shared part is to be public. Proposed: hostile changes only after the check they test has run. This factory's own set stays private until the operator decides otherwise | Scores on public tasks prove less, because a model may have learned them. This also holds for the other factories that share them |
+| A weakness that is not fixed yet is never public, and is published after its fix (chapter 3) | It is public from the start, in the log, the plans and the records. Secrets and private information stay out everywhere | Anyone can read the known weaknesses before they are fixed. *Our reading, not the operator's words:* "the whole process" means that this goes on after the first real key exists |
 | Ledger and manifest follow the draft schemas | Our own formats | Nothing that a chapter asks for. The list is in the [evidence of this move](../plans/update-1.3.0-evidence.md) |
 
 **The factory never forces a higher level.** It says in plain words what the present one leaves open: at setup, and at each step that makes the risk larger.
@@ -101,7 +103,7 @@ Every change in the new version that touches this factory. Rows marked + were fo
 | 19 | + Don't run what the factory built in the account with the keys before you have read it, while B5 is open | Note on 0001 |
 | 20 | + Tests that need a service get a fresh stand-in | Note on 0001 |
 | 21 | + Forgeries of our own for Java, and a list of ways a package runs code in a build | Note on 0001. Due in 2.5 and 2.9 |
-| 22 | + Weaknesses that are not fixed are never public | Note on 0002. It holds from the first real key |
+| 22 | + Weaknesses that are not fixed are never public | Not followed. The operator decided that they are public. See above, and the note on 0002 |
 | 23 | + Routines write a daily note, and two silent days give a warning | Note on 0003 |
 | 24 | + The blueprint has a new address | BLUEPRINT.md |
 | 25 | The check of 2.1 is stricter, and draft schemas exist | Checked, see the [evidence](../plans/update-1.3.0-evidence.md) |

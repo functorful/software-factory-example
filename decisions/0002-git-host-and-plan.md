@@ -85,8 +85,8 @@ The guide asks for a Deep evaluation. Only the desk stages could be done now (F4
 
 The text above is as it was decided then. What applies now, decided in [0008](0008-blueprint-1.3.0.md):
 
-- **The separation test comes before step 2.3,** and not in Part 3. It also shows that a credential that can only read sees the host's rules. Step 2.8 needs that.
-- **Weaknesses that are not fixed yet are never public.** This holds from the first real key. Until then there is nothing to steal, and the build log and the plans name open points on purpose.
+- **The separation test comes before step 2.3,** and not in Part 3. It also shows that a credential that can only read sees the host's rules. Step 2.8 needs that. Whether it also sees who may pass them is written down, and the host's documentation says no.
+- **Weaknesses that are not fixed yet are public,** against the blueprint and against the last point of "Never published" above. The operator: "Yes it should be public, the whole process should be open. There should be no secrets or private information in any of that." Our reading is that this also holds after the first real key exists. The rest of that list stays as it is: addresses and settings of the backup machine, the person to call, and full transcripts are never published.
 - **The shared evals repository is to be public** in this example, against SR8. What is published when is open until step 2.12. The factory's own set stays private until the operator decides otherwise.
 - The rule "Factory keys stay on the operator's machine" stands. Other agents share that account for now.
 
@@ -95,6 +95,7 @@ The text above is as it was decided then. What applies now, decided in [0008](00
 | Check | Step | If it fails |
 | --- | --- | --- |
 | The separation test, on scratch repositories | Before 2.3 | The layout changes first ([0003](0003-record-layout.md)), then the host |
+| A pull request from an outside account starts no job without an approval (try 4b), if the separation test could not show it | Before setup step 12 | No merge to a real product |
 | The eight secret rules | Setup step 2 | The record stays closed until it is fixed |
 | A removed rule is noticed (K6) | 2.8 | No merge to a real product |
 | Workflow budget of $0 | Setup step 2 | No workflow |
